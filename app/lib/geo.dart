@@ -125,9 +125,7 @@ const fallbackSpeedKmh = 18.0;
 
 /// Everything about one route that the screens need: both directions, landmarks, buses.
 class RouteModel {
-  RouteModel(this.route)
-      : go = RouteLine(route.go),
-        back = RouteLine(route.back);
+  RouteModel(this.route) : go = RouteLine(route.go), back = RouteLine(route.back);
 
   final BusRoute route;
   final RouteLine go;

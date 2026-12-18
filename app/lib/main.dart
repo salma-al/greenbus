@@ -63,7 +63,7 @@ class _ShellState extends State<Shell> {
       HomeScreen(onOpenTab: (i) => setState(() => _tab = i)),
       LiveMapScreen(showTiles: widget.showTiles),
       const AlertsScreen(),
-      const SettingsScreen(),
+      SettingsScreen(onOpenTab: (i) => setState(() => _tab = i)),
     ];
     return PopScope(
       canPop: _tab == 0,
@@ -71,15 +71,21 @@ class _ShellState extends State<Shell> {
         if (!didPop) setState(() => _tab = 0); // Android back goes Home first
       },
       child: Scaffold(
-        body: Stack(children: [
-          Positioned.fill(child: IndexedStack(index: _tab, children: pages)),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 26 + MediaQuery.of(context).padding.bottom,
-            child: Center(child: GbTabBar(index: _tab, onSelect: (i) => setState(() => _tab = i))),
-          ),
-        ]),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: IndexedStack(index: _tab, children: pages),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 26 + MediaQuery.of(context).padding.bottom,
+              child: Center(
+                child: GbTabBar(index: _tab, onSelect: (i) => setState(() => _tab = i)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Lime and black design tokens (confirmed 2026-12-18).
+/// Green and black design tokens (accent #90E144 chosen by Salma 2026-12-18, replacing lime).
 class GB {
   static const ink = Color(0xFF111311); // black blocks, text on light
   static const inkInner = Color(0xFF1F221E); // controls inside black blocks
   static const inkLine = Color(0xFF3A3F37);
-  static const lime = Color(0xFFC6F135); // the one accent; always with dark text
-  static const limeText = Color(0xFF3D4A12); // secondary text on lime
+  static const accent = Color(0xFF90E144); // the one accent; always with dark text
+  static const onAccentMuted = Color(0xFF1F3D0C); // secondary text on the accent
+  static const accentTint = Color(0xFFE3F6D0); // soft accent fill on light
+  static const greenText = Color(0xFF3E7A14); // green text and dots on light backgrounds
+  static const danger = Color(0xFFE5484D); // delete
   static const grey = Color(0xFFEFF0EC); // grey fills on light
   static const muted = Color(0xFF5F645B); // secondary text on light
   static const mutedOnInk = Color(0xFFA3A89C); // secondary text on black
@@ -88,21 +91,14 @@ ThemeData buildTheme(Brightness brightness) {
     fontFamily: GB.font,
     fontFamilyFallback: GB.fallback,
     scaffoldBackgroundColor: c.page,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: GB.lime,
-      brightness: brightness,
-      primary: GB.lime,
-      onPrimary: GB.ink,
-      surface: c.page,
-      onSurface: c.text,
-    ),
+    colorScheme: ColorScheme.fromSeed(seedColor: GB.accent, brightness: brightness, primary: GB.accent, onPrimary: GB.ink, surface: c.page, onSurface: c.text),
     extensions: [c],
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? GB.ink : null),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? GB.lime : null),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? GB.accent : null),
     ),
   );
 }

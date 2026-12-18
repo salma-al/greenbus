@@ -9,10 +9,10 @@ class Pickup {
   Pickup({required this.label, required this.point, this.direction = 'go'});
 
   factory Pickup.fromJson(Map<String, dynamic> j) => Pickup(
-        label: j['label'] as String,
-        point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
-        direction: (j['direction'] as String?) ?? 'go',
-      );
+    label: j['label'] as String,
+    point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
+    direction: (j['direction'] as String?) ?? 'go',
+  );
 
   final String label; // e.g. "near Tahrir"
   final LatLng point;
@@ -28,14 +28,14 @@ class SavedAlert {
   SavedAlert({required this.kind, required this.pickupIndex, required this.value, required this.days, required this.from, required this.to, this.on = true});
 
   factory SavedAlert.fromJson(Map<String, dynamic> j) => SavedAlert(
-        kind: j['kind'] as String,
-        pickupIndex: (j['pickup'] as num).toInt(),
-        value: (j['value'] as num).toInt(),
-        days: (j['days'] as List).cast<int>(),
-        from: (j['from'] as num).toInt(),
-        to: (j['to'] as num).toInt(),
-        on: j['on'] as bool? ?? true,
-      );
+    kind: j['kind'] as String,
+    pickupIndex: (j['pickup'] as num).toInt(),
+    value: (j['value'] as num).toInt(),
+    days: (j['days'] as List).cast<int>(),
+    from: (j['from'] as num).toInt(),
+    to: (j['to'] as num).toInt(),
+    on: j['on'] as bool? ?? true,
+  );
 
   final String kind; // 'zone' (value = metres) or 'time' (value = minutes before)
   final int pickupIndex;
@@ -122,16 +122,20 @@ class Prefs extends ChangeNotifier {
 
   void setThemeMode(ThemeMode m) => _set(() => themeMode = m, () => _sp.setString('themeMode', m.name));
   void setName(String v) => _set(() => name = v.trim(), () => _sp.setString('name', name));
+
   /// Picking a line fills in the usual directions (morning towards the route's end, evening back); both stay editable.
-  void setLine(String v) => _set(() {
-        line = v;
-        morningDir = 'go';
-        eveningDir = 'back';
-      }, () async {
-        await _sp.setString('line', v);
-        await _sp.setString('morningDir', 'go');
-        await _sp.setString('eveningDir', 'back');
-      });
+  void setLine(String v) => _set(
+    () {
+      line = v;
+      morningDir = 'go';
+      eveningDir = 'back';
+    },
+    () async {
+      await _sp.setString('line', v);
+      await _sp.setString('morningDir', 'go');
+      await _sp.setString('eveningDir', 'back');
+    },
+  );
   void setMorningDir(String v) => _set(() => morningDir = v, () => _sp.setString('morningDir', v));
   void setEveningDir(String v) => _set(() => eveningDir = v, () => _sp.setString('eveningDir', v));
   void setWalk(int m) => _set(() => walkMinutes = m.clamp(0, 30), () => _sp.setInt('walkMinutes', walkMinutes));
@@ -142,14 +146,14 @@ class Prefs extends ChangeNotifier {
   void markPickupGuideSeen() => _set(() => seenPickupGuide = true, () => _sp.setBool('seenPickupGuide', true));
 
   void addPickup(Pickup p, {bool makeUsual = true}) => _set(() {
-        pickups.add(p);
-        if (makeUsual) usualPickup = pickups.length - 1;
-      }, _savePickups);
+    pickups.add(p);
+    if (makeUsual) usualPickup = pickups.length - 1;
+  }, _savePickups);
 
   void removePickup(int i) => _set(() {
-        pickups.removeAt(i);
-        if (usualPickup >= pickups.length) usualPickup = 0;
-      }, _savePickups);
+    pickups.removeAt(i);
+    if (usualPickup >= pickups.length) usualPickup = 0;
+  }, _savePickups);
 
   void setUsualPickup(int i) => _set(() => usualPickup = i, _savePickups);
 

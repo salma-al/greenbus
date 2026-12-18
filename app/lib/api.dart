@@ -17,12 +17,12 @@ class Station {
   Station({required this.id, required this.order, required this.name, required this.direction, required this.point});
 
   factory Station.fromJson(Map<String, dynamic> j) => Station(
-        id: j['id'] as String,
-        order: (j['order'] as num).toInt(),
-        name: j['name'] as String,
-        direction: j['direction'] as String,
-        point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
-      );
+    id: j['id'] as String,
+    order: (j['order'] as num).toInt(),
+    name: j['name'] as String,
+    direction: j['direction'] as String,
+    point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
+  );
 
   final String id;
   final int order;
@@ -45,8 +45,7 @@ class BusRoute {
   });
 
   factory BusRoute.fromJson(Map<String, dynamic> j) {
-    List<LatLng> line(Object? pts) =>
-        (pts as List).map((p) => LatLng(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())).toList();
+    List<LatLng> line(Object? pts) => (pts as List).map((p) => LatLng(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())).toList();
     return BusRoute(
       id: j['id'] as String,
       line: j['line'] as String,
@@ -75,14 +74,14 @@ class Bus {
   Bus({required this.key, required this.routeId, required this.line, required this.point, this.heading, this.speedKmh, this.reportedAt});
 
   factory Bus.fromJson(Map<String, dynamic> j) => Bus(
-        key: j['key'] as String,
-        routeId: j['routeId'] as String,
-        line: j['line'] as String,
-        point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
-        heading: (j['heading'] as num?)?.toDouble(),
-        speedKmh: (j['speedKmh'] as num?)?.toDouble(),
-        reportedAt: j['reportedAt'] as String?,
-      );
+    key: j['key'] as String,
+    routeId: j['routeId'] as String,
+    line: j['line'] as String,
+    point: LatLng((j['lat'] as num).toDouble(), (j['lng'] as num).toDouble()),
+    heading: (j['heading'] as num?)?.toDouble(),
+    speedKmh: (j['speedKmh'] as num?)?.toDouble(),
+    reportedAt: j['reportedAt'] as String?,
+  );
 
   final String key;
   final String routeId;
@@ -99,10 +98,10 @@ class LiveData {
   LiveData({required this.fetchedAt, required this.stale, required this.buses});
 
   factory LiveData.fromJson(Map<String, dynamic> j) => LiveData(
-        fetchedAt: DateTime.parse(j['fetchedAt'] as String),
-        stale: j['stale'] as bool,
-        buses: (j['buses'] as List).map((b) => Bus.fromJson(b as Map<String, dynamic>)).toList(),
-      );
+    fetchedAt: DateTime.parse(j['fetchedAt'] as String),
+    stale: j['stale'] as bool,
+    buses: (j['buses'] as List).map((b) => Bus.fromJson(b as Map<String, dynamic>)).toList(),
+  );
 
   /// When our backend last got an answer from the official API.
   final DateTime fetchedAt;
@@ -119,9 +118,7 @@ abstract class GreenBusApi {
 }
 
 class HttpGreenBusApi implements GreenBusApi {
-  HttpGreenBusApi({String? base, http.Client? client})
-      : _base = Uri.parse(base ?? apiBase),
-        _client = client ?? http.Client();
+  HttpGreenBusApi({String? base, http.Client? client}) : _base = Uri.parse(base ?? apiBase), _client = client ?? http.Client();
 
   final Uri _base;
   final http.Client _client;

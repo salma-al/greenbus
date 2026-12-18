@@ -25,23 +25,73 @@ class Live extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return ListenableBuilder(
-      listenable: Listenable.merge([s.prefs, s.feed]),
-      builder: (context, _) => builder(context, s.prefs, s.feed),
-    );
+    return ListenableBuilder(listenable: Listenable.merge([s.prefs, s.feed]), builder: (context, _) => builder(context, s.prefs, s.feed));
   }
 }
 
 TextStyle num(double size, {FontWeight weight = FontWeight.w600, Color? color, double? height}) => TextStyle(
-      fontFamily: GB.font, // must be set with a fallback list, or the fallback replaces it
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-      letterSpacing: size >= 24 ? -0.02 * size : null,
-      fontFeatures: GB.tabular,
-      fontFamilyFallback: GB.fallback,
+  fontFamily: GB.font, // must be set with a fallback list, or the fallback replaces it
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: height,
+  letterSpacing: size >= 24 ? -0.02 * size : null,
+  fontFeatures: GB.tabular,
+  fontFamilyFallback: GB.fallback,
+);
+
+/// Spans for [text] where every ≈ is drawn smaller (0.62em, weight 500) and raised
+/// 0.14em, as in the design. [style] must carry the font size.
+List<InlineSpan> approxSpans(String text, TextStyle style) {
+  final size = style.fontSize ?? 14;
+  final parts = text.split('≈');
+  return [
+    for (var i = 0; i < parts.length; i++) ...[
+      if (i > 0)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: Transform.translate(
+            offset: Offset(0, -0.14 * size),
+            child: Padding(
+              padding: EdgeInsets.only(right: 0.04 * size),
+              child: Text(
+                '≈',
+                style: style.copyWith(fontSize: 0.62 * size, fontWeight: FontWeight.w500, letterSpacing: 0),
+              ),
+            ),
+          ),
+        ),
+      if (parts[i].isNotEmpty) TextSpan(text: parts[i], style: style),
+    ],
+  ];
+}
+
+/// A [Text] whose ≈ signs follow the design's small, raised style.
+class ApproxText extends StatelessWidget {
+  const ApproxText(this.text, {super.key, this.style, this.textAlign, this.maxLines, this.overflow});
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!text.contains('≈')) return Text(text, style: style, textAlign: textAlign, maxLines: maxLines, overflow: overflow);
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    return Semantics(
+      label: text.replaceAll('≈', 'about '),
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(children: approxSpans(text, base)),
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+      ),
     );
+  }
+}
 
 /// "Live, updated 2 s ago" and friends. Always shown wherever live data is.
 class FreshnessPill extends StatefulWidget {
@@ -64,50 +114,63 @@ class _FreshnessPillState extends State<FreshnessPill> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    return Live(builder: (context, prefs, feed) {
-      final f = feed.freshness;
-      final age = feed.ageSeconds ?? 0;
-      final (Color dot, String text) = switch (f) {
-        Freshness.live => (GB.lime, widget.long ? 'Live, updated $age s ago' : 'Live, $age s ago'),
-        Freshness.slow => (GB.saffron, 'Slow, data is $age s old'),
-        Freshness.noConnection => (GB.coral, 'No connection'),
-        Freshness.offHours => (GB.mutedOnInk, 'Off hours, buses start ≈5:00'),
-        Freshness.loading => (GB.mutedOnInk, 'Connecting…'),
-      };
-      final animate = f == Freshness.live && !MediaQuery.of(context).disableAnimations;
-      if (animate && !_pulse.isAnimating) _pulse.repeat();
-      if (!animate && _pulse.isAnimating) _pulse.stop();
-      final bg = widget.onDark ? GB.inkInner : Colors.white;
-      final fg = widget.onDark ? Colors.white : GB.ink;
-      return Semantics(
-        liveRegion: false,
-        label: text,
-        child: ExcludeSemantics(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(GB.pill)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedBuilder(
-                animation: _pulse,
-                builder: (context, _) => Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: dot,
-                    shape: BoxShape.circle,
-                    boxShadow: animate
-                        ? [BoxShadow(color: dot.withValues(alpha: 0.75 * (1 - _pulse.value)), spreadRadius: 7 * _pulse.value)]
-                        : null,
+    return Live(
+      builder: (context, prefs, feed) {
+        final f = feed.freshness;
+        final age = feed.ageSeconds ?? 0;
+        final (Color dot, String text) = switch (f) {
+          Freshness.live => (GB.accent, widget.long ? 'Live, updated $age s ago' : 'Live, $age s ago'),
+          Freshness.slow => (GB.saffron, 'Slow, data is $age s old'),
+          Freshness.noConnection => (GB.coral, 'No connection'),
+          Freshness.offHours => (GB.mutedOnInk, 'Off hours, buses start ≈5:00'),
+          Freshness.loading => (GB.mutedOnInk, 'Connecting…'),
+        };
+        final animate = f == Freshness.live && !MediaQuery.of(context).disableAnimations;
+        if (animate && !_pulse.isAnimating) _pulse.repeat();
+        if (!animate && _pulse.isAnimating) _pulse.stop();
+        final bg = widget.onDark ? GB.inkInner : Colors.white;
+        final fg = widget.onDark ? Colors.white : GB.ink;
+        return Semantics(
+          liveRegion: false,
+          label: text,
+          child: ExcludeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(GB.pill)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedBuilder(
+                    animation: _pulse,
+                    builder: (context, _) => Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                        boxShadow: animate
+                            ? [
+                                BoxShadow(
+                                  color: dot.withValues(alpha: 0.75 * (1 - _pulse.value)),
+                                  spreadRadius: 7 * _pulse.value,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 7),
+                  Text(
+                    text,
+                    style: num(13, weight: FontWeight.w500, color: fg),
+                  ),
+                ],
               ),
-              const SizedBox(width: 7),
-              Text(text, style: num(13, weight: FontWeight.w500, color: fg)),
-            ]),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
@@ -144,12 +207,12 @@ class CloseSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SquareButton(
-        icon: Icons.close,
-        label: 'Close',
-        onTap: () => Navigator.of(context).maybePop(),
-        background: onDark ? GB.inkInner : null,
-        color: onDark ? Colors.white : null,
-      );
+    icon: Icons.close,
+    label: 'Close',
+    onTap: () => Navigator.of(context).maybePop(),
+    background: onDark ? GB.inkInner : null,
+    color: onDark ? Colors.white : null,
+  );
 }
 
 /// The small (i) next to a label.
@@ -161,12 +224,12 @@ class InfoButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: label,
-        onPressed: onTap,
-        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-        padding: EdgeInsets.zero,
-        icon: Icon(Icons.info_outline, size: 20, color: color ?? context.gb.muted),
-      );
+    tooltip: label,
+    onPressed: onTap,
+    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+    padding: EdgeInsets.zero,
+    icon: Icon(Icons.info_outline, size: 20, color: color ?? context.gb.muted),
+  );
 }
 
 /// Opens a sheet that closes with its Close button, a swipe down, or Android back.
@@ -180,18 +243,30 @@ Future<T?> showGbSheet<T>(BuildContext context, {required String title, required
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(GB.radius))),
     builder: (context) => Padding(
       padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Center(
-          child: Container(width: 36, height: 5, decoration: BoxDecoration(color: context.gb.fill, borderRadius: BorderRadius.circular(3))),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.5))),
-          const CloseSquare(),
-        ]),
-        const SizedBox(height: 12),
-        Flexible(child: SingleChildScrollView(child: builder(context))),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 5,
+              decoration: BoxDecoration(color: context.gb.fill, borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.5)),
+              ),
+              const CloseSquare(),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Flexible(child: SingleChildScrollView(child: builder(context))),
+        ],
+      ),
     ),
   );
 }
@@ -206,11 +281,14 @@ class PickupGuide extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const PickupGuideSteps(),
-        const SizedBox(height: 4),
-        PrimaryButton(label: 'Got it', onTap: () => Navigator.of(context).maybePop()),
-      ]);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const PickupGuideSteps(),
+      const SizedBox(height: 4),
+      PrimaryButton(label: 'Got it', onTap: () => Navigator.of(context).maybePop()),
+    ],
+  );
 }
 
 class PickupGuideSteps extends StatelessWidget {
@@ -223,23 +301,34 @@ class PickupGuideSteps extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (var i = 0; i < steps.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < steps.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Container(
                 width: 30,
                 height: 30,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(color: GB.lime, shape: BoxShape.circle),
+                decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
                 child: Text('${i + 1}', style: num(15, color: GB.ink)),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Padding(padding: const EdgeInsets.only(top: 4), child: Text(steps[i], style: const TextStyle(fontSize: 16, height: 1.35)))),
-            ]),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(steps[i], style: const TextStyle(fontSize: 16, height: 1.35)),
+                ),
+              ),
+            ],
           ),
-      ]);
+        ),
+    ],
+  );
 }
 
 class PrimaryButton extends StatelessWidget {
@@ -250,19 +339,19 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 58,
-        child: FilledButton(
-          onPressed: onTap,
-          style: FilledButton.styleFrom(
-            backgroundColor: secondary ? context.gb.fill : GB.lime,
-            foregroundColor: secondary ? context.gb.text : GB.ink,
-            disabledBackgroundColor: context.gb.fill,
-            shape: const StadiumBorder(),
-            textStyle: TextStyle(fontFamily: GB.font, fontSize: 17, fontWeight: secondary ? FontWeight.w500 : FontWeight.w600),
-          ),
-          child: Text(label),
-        ),
-      );
+    height: 58,
+    child: FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: secondary ? context.gb.fill : GB.accent,
+        foregroundColor: secondary ? context.gb.text : GB.ink,
+        disabledBackgroundColor: context.gb.fill,
+        shape: const StadiumBorder(),
+        textStyle: TextStyle(fontFamily: GB.font, fontSize: 17, fontWeight: secondary ? FontWeight.w500 : FontWeight.w600),
+      ),
+      child: Text(label),
+    ),
+  );
 }
 
 /// Floating black tab bar: the current tab is a lime pill with its name, the others are round.
@@ -287,43 +376,55 @@ class GbTabBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(GB.islandRadius),
         boxShadow: const [BoxShadow(color: Color(0x4D111311), blurRadius: 30, offset: Offset(0, 10))],
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < tabs.length; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
-          Semantics(
-            selected: i == index,
-            button: true,
-            label: tabs[i].$2,
-            child: ExcludeSemantics(
-              child: Material(
-                color: i == index ? GB.lime : GB.inkInner,
-                borderRadius: BorderRadius.circular(GB.islandItemRadius),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(GB.islandItemRadius),
-                  onTap: () => onSelect(i),
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    child: Container(
-                      height: 60,
-                      constraints: const BoxConstraints(minWidth: 60),
-                      padding: EdgeInsets.symmetric(horizontal: i == index ? 18 : 0),
-                      alignment: Alignment.center,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(tabs[i].$1, size: 22, color: i == index ? GB.ink : Colors.white),
-                        if (i == index) ...[
-                          const SizedBox(width: 8),
-                          Text(tabs[i].$2, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: GB.ink)),
-                        ],
-                      ]),
+      child: FittedBox(
+        fit: BoxFit.scaleDown, // very large text on a narrow phone shrinks the bar instead of clipping it
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < tabs.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Semantics(
+                selected: i == index,
+                button: true,
+                label: tabs[i].$2,
+                child: ExcludeSemantics(
+                  child: Material(
+                    color: i == index ? GB.accent : GB.inkInner,
+                    borderRadius: BorderRadius.circular(GB.islandItemRadius),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(GB.islandItemRadius),
+                      onTap: () => onSelect(i),
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        child: Container(
+                          height: 60,
+                          constraints: const BoxConstraints(minWidth: 60),
+                          padding: EdgeInsets.symmetric(horizontal: i == index ? 18 : 0),
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(tabs[i].$1, size: 22, color: i == index ? GB.ink : Colors.white),
+                              if (i == index) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  tabs[i].$2,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: GB.ink),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
-      ]),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -335,3 +436,44 @@ String hhmm(int minutes) {
 }
 
 String clock(DateTime t) => hhmm(t.hour * 60 + t.minute);
+
+/// iOS-style round toggle, 50 x 30: accent track with a dark thumb when on.
+class GbToggle extends StatelessWidget {
+  const GbToggle({super.key, required this.value, required this.onChanged, required this.label, this.dense = false});
+  final bool value;
+  final bool dense; // no extra touch padding above and below
+  final ValueChanged<bool> onChanged;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final offTrack = dark ? const Color(0xFF3A3F37) : const Color(0xFFD5D8D0);
+    return Semantics(
+      toggled: value,
+      label: label,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: dense ? 1 : 9), // 48 px touch target unless dense
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            width: 50,
+            height: 30,
+            padding: const EdgeInsets.all(3),
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(color: value ? GB.accent : offTrack, borderRadius: BorderRadius.circular(GB.pill)),
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(color: value ? GB.ink : Colors.white, shape: BoxShape.circle),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
