@@ -33,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
               header: true,
               child: const Text('Settings', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w500, letterSpacing: -1.4)),
             ),
-            const _Section('Appearance'),
+            const _Section('Appearance', icon: Icons.palette_outlined),
             _Segments<ThemeMode>(
               values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
               labels: const ['System', 'Light', 'Dark'],
@@ -41,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
               selected: prefs.themeMode,
               onSelect: prefs.setThemeMode,
             ),
-            const _Section('You'),
+            const _Section('You', icon: Icons.person_outline),
             TextFormField(
               initialValue: prefs.name,
               textCapitalization: TextCapitalization.words,
@@ -53,7 +53,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               onChanged: prefs.setName,
             ),
-            const _Section('Lock Screen'),
+            const _Section('Lock Screen', icon: Icons.lock_outline),
             _LockPreview(prefs: prefs),
             const SizedBox(height: 10),
             _Segments<String>(
@@ -68,8 +68,13 @@ class SettingsScreen extends StatelessWidget {
             _Toggle(prefs, 'updated', 'Last updated', '"Live, 3 s"'),
             _Toggle(prefs, 'speed', 'Speed', '"31 km/h"'),
             _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow'),
-            Text('The Lock Screen bus works in the iPhone app, not the web page.', style: TextStyle(fontSize: 13, color: c.muted)),
-            const _Section('My trips'),
+            const SizedBox(height: 8),
+            const NoteBox(
+              title: 'Phone app only',
+              text: 'The Lock Screen bus works in the iPhone and Android app, not in the web page.',
+              icon: Icons.phone_iphone,
+            ),
+            const _Section('My trips', icon: Icons.route_outlined),
             Text(
               'Home, Ride home and alerts use these. Pick a line and each trip\'s direction is set for you; change any of them.',
               style: TextStyle(fontSize: 14, color: c.muted),
@@ -81,14 +86,19 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 children: [
                   for (final (i, row) in [
-                    ('Line', prefs.line),
-                    ('Morning direction', 'To ${dest(prefs.morningDir)}'),
-                    ('Evening direction', 'To ${dest(prefs.eveningDir)}'),
-                    ('Pickups', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label.replaceFirst('near ', '')).join(', ')),
-                    ('Walk to pickup', '${prefs.walkMinutes} min'),
-                    ('Work day', workdayLabel(prefs.workdayMinutes)),
+                    ('Line', prefs.line, Icons.directions_bus_outlined),
+                    ('Morning', 'To ${dest(prefs.morningDir)}', Icons.wb_sunny_outlined),
+                    ('Evening', 'To ${dest(prefs.eveningDir)}', Icons.nights_stay_outlined),
+                    (
+                      'Stops',
+                      prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label.replaceFirst('near ', '')).join(', '),
+                      Icons.place_outlined,
+                    ),
+                    ('Walk to stop', '${prefs.walkMinutes} min', Icons.directions_walk),
+                    ('Work day', workdayLabel(prefs.workdayMinutes), Icons.work_outline),
                   ].indexed)
                     _TripRow(
+                      icon: row.$3,
                       label: row.$1,
                       value: row.$2,
                       last: i == 5,
@@ -105,7 +115,8 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _TripRow extends StatelessWidget {
-  const _TripRow({required this.label, required this.value, required this.last, required this.onTap});
+  const _TripRow({required this.icon, required this.label, required this.value, required this.last, required this.onTap});
+  final IconData icon;
   final String label;
   final String value;
   final bool last;
@@ -123,6 +134,8 @@ class _TripRow extends StatelessWidget {
         ),
         child: Row(
           children: [
+            Icon(icon, size: 18, color: c.muted),
+            const SizedBox(width: 10),
             Text(label, style: TextStyle(fontSize: 15, color: c.muted)),
             const SizedBox(width: 12),
             Expanded(
@@ -144,15 +157,22 @@ class _TripRow extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section(this.title);
+  const _Section(this.title, {required this.icon});
   final String title;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 26, bottom: 10),
     child: Semantics(
       header: true,
-      child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+      child: Row(
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(width: 8),
+          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        ],
+      ),
     ),
   );
 }

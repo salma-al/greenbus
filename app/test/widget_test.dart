@@ -118,11 +118,13 @@ void main() {
     });
   });
 
-  testWidgets('Home asks for a pickup first', (tester) async {
+  testWidgets('Home asks for a stop first', (tester) async {
     await pumpApp(tester, await prefsWith(), []);
-    expect(find.text('Set your pickup'), findsOneWidget);
-    expect(find.text('Pick your line and pickup'), findsOneWidget);
-    expect(find.text('Set up', skipOffstage: false), findsOneWidget); // Ride home is optional
+    expect(find.text('Set your stop'), findsOneWidget);
+    expect(find.text('Pick your line and stop'), findsOneWidget);
+    expect(find.text('Bus after that', skipOffstage: false), findsOneWidget);
+    expect(find.text('Next alert', skipOffstage: false), findsNothing); // no Ride home, no alerts: one tile only
+    expect(find.text('Ride home', skipOffstage: false), findsNothing);
   });
 
   testWidgets('Home shows the next bus with ≈ and polls every 5 s', (tester) async {
@@ -140,12 +142,12 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Live map'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(approx('≈4 min'), findsNWidgets(2)); // the big countdown and the pickup row
+    expect(approx('≈4 min'), findsNWidgets(2)); // the big countdown and the stop row
     expect(find.text('30 km/h'), findsOneWidget);
     expect(find.text('BUS'), findsOneWidget);
     expect(find.textContaining('earlier or later'), findsNothing); // no made-up range
     expect(find.text('bus speed now'), findsOneWidget);
-    expect(find.text('Your pickup, near Tahrir'), findsOneWidget);
+    expect(find.text('Your stop, near Tahrir'), findsOneWidget);
     expect(find.text('G1 to Nasr City'), findsOneWidget);
     expect(find.text('G1 to October'), findsOneWidget);
   });
@@ -177,6 +179,8 @@ void main() {
     prefs.setArrivedAt(DateTime(now.year, now.month, now.day, 8, 47));
     prefs.setRideHome(true);
     await pumpApp(tester, prefs, []);
+    await tester.ensureVisible(approx('≈17:47')); // below the taller map card
+    await tester.pump();
     expect(approx('≈17:47'), findsOneWidget);
     await tester.tap(approx('≈17:47'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
@@ -187,13 +191,35 @@ void main() {
     expect(find.textContaining('Settings → My trips'), findsOneWidget);
   });
 
-  testWidgets('Home lists active alerts with their state', (tester) async {
+  testWidgets('Home shows the next alert when Ride home is off', (tester) async {
     final prefs = await prefsWith(pickup: true);
     prefs.addAlert(SavedAlert(kind: 'time', pickupIndex: 0, value: 10, days: [1, 2, 3, 4, 5, 6, 7], from: 0, to: 1439));
     await pumpApp(tester, prefs, []);
-    expect(find.text('Active alerts'), findsOneWidget);
-    expect(find.text('10 min before Tahrir'), findsWidgets);
-    expect(find.text('Watching'), findsOneWidget);
+    expect(find.text('Next alert', skipOffstage: false), findsOneWidget);
+    expect(find.text('Watching', skipOffstage: false), findsOneWidget);
+    expect(find.text('Active alerts', skipOffstage: false), findsNothing); // the card is gone; Alerts has the list
+    prefs.setRideHome(true); // Ride home wins the tile
+    await tester.pump();
+    expect(find.text('Ride home', skipOffstage: false), findsOneWidget);
+    expect(find.text('Next alert', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('New alert: "At a time" saves the target and the window', (tester) async {
+    final prefs = await prefsWith(pickup: true);
+    await pumpApp(tester, prefs, []);
+    await tester.tap(find.bySemanticsLabel('Alerts').last);
+    await tester.pump();
+    await tester.tap(find.text('New alert'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+    await tester.tap(find.bySemanticsLabel('At a time'));
+    await tester.pump();
+    expect(find.text('Catch a bus around a time'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('5 min later'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    final a = prefs.alerts.single;
+    expect((a.kind, a.value, a.from, a.to), ('at', 7 * 60 + 5, 7 * 60 - 5, 7 * 60 + 15));
   });
 
   testWidgets('Alerts: black list with toggles, swipe left to delete', (tester) async {

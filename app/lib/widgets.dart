@@ -277,7 +277,7 @@ class PickupGuide extends StatelessWidget {
 
   static Future<void> show(BuildContext context) {
     final prefs = AppScope.of(context).prefs;
-    return showGbSheet(context, title: 'How pickups work', builder: (_) => const PickupGuide()).then((_) => prefs.markPickupGuideSeen());
+    return showGbSheet(context, title: 'How stops work', builder: (_) => const PickupGuide()).then((_) => prefs.markPickupGuideSeen());
   }
 
   @override
@@ -643,4 +643,84 @@ class DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DashedBorderPainter old) => old.color != color || old.radius != radius;
+}
+
+/// A note or guide: a light box with an accent bulb, a bold title and muted text.
+/// Use it for explanations, so they read as help and not as data.
+class NoteBox extends StatelessWidget {
+  const NoteBox({super.key, required this.title, required this.text, this.icon = Icons.lightbulb_outline});
+  final String title;
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      container: true,
+      label: 'Note',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFF151714) : const Color(0xFFF6F7F2),
+          border: Border.all(color: dark ? GB.inkLine : const Color(0xFFE6E8E1)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
+              child: Icon(icon, size: 16, color: GB.ink),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+                  ),
+                  const SizedBox(height: 2),
+                  ApproxText(text, style: TextStyle(fontSize: 13, height: 1.45, color: c.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small uppercase section label with an icon, e.g. "YOUR STOP".
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, required this.icon});
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: c.muted),
+            const SizedBox(width: 6),
+            Text(
+              text.toUpperCase(),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.7, color: c.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

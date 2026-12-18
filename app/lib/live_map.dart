@@ -102,7 +102,7 @@ List<Widget> routeLayers({
             width: 30,
             height: 30,
             child: Semantics(
-              label: 'Your pickup',
+              label: 'Your stop',
               child: Container(
                 decoration: BoxDecoration(
                   color: GB.ink,
@@ -235,7 +235,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   const SizedBox(width: 8),
                   SquareButton(
                     icon: Icons.my_location,
-                    label: pickup == null ? 'Show the whole route' : 'Centre on my pickup',
+                    label: pickup == null ? 'Show the whole route' : 'Centre on my stop',
                     background: Colors.white,
                     color: GB.ink,
                     onTap: () {
@@ -287,12 +287,12 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your pickup $label, for buses to ${model.destination(direction)}.', style: const TextStyle(fontSize: 17)),
+            Text('Your stop $label, for buses to ${model.destination(direction)}.', style: const TextStyle(fontSize: 17)),
             const SizedBox(height: 6),
             Text('The pin snapped to the bus line. Times will be counted to this spot.', style: TextStyle(fontSize: 14, color: sheetContext.gb.muted)),
             const SizedBox(height: 16),
             PrimaryButton(
-              label: 'Save as my pickup',
+              label: 'Save as my stop',
               onTap: () {
                 prefs.addPickup(Pickup(label: label, point: p.point, direction: direction.name));
                 Navigator.of(sheetContext).pop();
@@ -316,12 +316,17 @@ class _DirectionSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = model;
-    final muted = const TextStyle(fontSize: 14, color: GB.mutedOnInk);
+    final p = _SheetPalette.of(context);
+    final muted = TextStyle(fontSize: 14, color: p.muted);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-      decoration: BoxDecoration(color: context.gb.block, borderRadius: BorderRadius.circular(GB.radius)),
+      decoration: BoxDecoration(
+        color: p.bg,
+        borderRadius: BorderRadius.circular(GB.radius),
+        boxShadow: p.light ? const [BoxShadow(color: Color(0x2E111311), blurRadius: 24, offset: Offset(0, 8))] : null,
+      ),
       child: DefaultTextStyle(
-        style: const TextStyle(fontFamily: GB.font, color: Colors.white),
+        style: TextStyle(fontFamily: GB.font, color: p.fg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -343,12 +348,12 @@ class _DirectionSheet extends StatelessWidget {
     final pickup = prefs.pickup;
     if (pickup == null) {
       return [
-        const Text('Set your pickup', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+        const Text('Set your stop', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
         Row(
           children: [
             Expanded(child: Text('Press and hold on the route where you wait.', style: muted)),
-            InfoButton(label: 'How pickups work', color: GB.mutedOnInk, onTap: () => PickupGuide.show(context)),
+            InfoButton(label: 'How stops work', color: _SheetPalette.of(context).muted, onTap: () => PickupGuide.show(context)),
           ],
         ),
       ];
@@ -356,7 +361,7 @@ class _DirectionSheet extends StatelessWidget {
     final etas = m.etasTo(pickup.point, direction, feed.buses);
     if (etas.isEmpty) {
       return [
-        Text('Next at your pickup', style: muted),
+        Text('Next at your stop', style: muted),
         Text('No buses to ${m.destination(direction)} yet', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.2)),
         const SizedBox(height: 4),
         Text('They appear here as soon as one is heading your way.', style: muted),
@@ -385,8 +390,8 @@ class _DirectionSheet extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Next at your pickup', style: muted),
-                ApproxText('≈${next.minutes} min', style: num(40, color: Colors.white, height: 1)),
+                Text('Next at your stop', style: muted),
+                ApproxText('≈${next.minutes} min', style: num(40, color: _SheetPalette.of(context).fg, height: 1)),
               ],
             ),
           ),
@@ -394,7 +399,7 @@ class _DirectionSheet extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('$speed km/h', style: num(20, color: Colors.white)),
+                Text('$speed km/h', style: num(20, color: _SheetPalette.of(context).fg)),
                 Text('bus speed now', style: muted.copyWith(fontSize: 13)),
               ],
             ),
@@ -425,7 +430,7 @@ class _DirectionSheet extends StatelessWidget {
                 above: _Line.dashed,
                 below: _Line.dashed,
               ),
-            _Stop(name: 'Your pickup, ${pickup.label}', trailing: '≈${next.minutes} min', state: _StopState.pickup, above: _Line.dashed, below: _Line.none),
+            _Stop(name: 'Your stop, ${pickup.label}', trailing: '≈${next.minutes} min', state: _StopState.pickup, above: _Line.dashed, below: _Line.none),
           ],
         ),
       ),
@@ -441,9 +446,10 @@ class _Tabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = _SheetPalette.of(context);
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: context.gb.blockInner, borderRadius: BorderRadius.circular(GB.pill)),
+      decoration: BoxDecoration(color: p.tabBg, borderRadius: BorderRadius.circular(GB.pill)),
       child: Row(
         children: [
           for (final d in Direction.values)
@@ -452,7 +458,7 @@ class _Tabs extends StatelessWidget {
                 selected: d == direction,
                 button: true,
                 child: Material(
-                  color: d == direction ? GB.accent : Colors.transparent,
+                  color: d == direction ? p.tabSel : Colors.transparent,
                   borderRadius: BorderRadius.circular(GB.pill),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(GB.pill),
@@ -465,7 +471,7 @@ class _Tabs extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: d == direction ? FontWeight.w600 : FontWeight.w500,
-                            color: d == direction ? GB.ink : GB.mutedOnInk,
+                            color: d == direction ? p.tabSelFg : p.muted,
                           ),
                         ),
                       ),
@@ -495,12 +501,13 @@ class _Stop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final block = context.gb.block;
+    final p = _SheetPalette.of(context);
+    final block = p.bg;
     final dot = switch (state) {
       _StopState.passed => Container(
         width: 8,
         height: 8,
-        decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
+        decoration: BoxDecoration(color: p.solid, shape: BoxShape.circle),
       ),
       _StopState.bus => Container(
         width: 12,
@@ -508,7 +515,8 @@ class _Stop extends StatelessWidget {
         decoration: BoxDecoration(
           color: GB.accent,
           shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: GB.accent.withValues(alpha: 0.2), spreadRadius: 4)],
+          border: p.light ? Border.all(color: GB.ink, width: 2) : null,
+          boxShadow: [BoxShadow(color: GB.accent.withValues(alpha: p.light ? 0.35 : 0.2), spreadRadius: 4)],
         ),
       ),
       _StopState.more => const SizedBox(width: 8, height: 8),
@@ -518,7 +526,7 @@ class _Stop extends StatelessWidget {
         decoration: BoxDecoration(
           color: block,
           shape: BoxShape.circle,
-          border: Border.all(color: GB.mutedOnInk, width: 1.5),
+          border: Border.all(color: p.muted, width: 1.5),
         ),
       ),
       _StopState.pickup => Container(
@@ -527,7 +535,7 @@ class _Stop extends StatelessWidget {
         decoration: BoxDecoration(
           color: block,
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2.5),
+          border: Border.all(color: p.ring, width: 2.5),
         ),
       ),
     };
@@ -541,7 +549,7 @@ class _Stop extends StatelessWidget {
             width: 16,
             height: 30,
             child: CustomPaint(
-              painter: _TimelinePainter(above, below),
+              painter: _TimelinePainter(above, below, p.solid, p.dash),
               child: Center(child: dot),
             ),
           ),
@@ -553,7 +561,7 @@ class _Stop extends StatelessWidget {
                   child: Text(
                     name,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: dim ? GB.mutedOnInk : Colors.white),
+                    style: TextStyle(fontSize: 14, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: dim ? p.muted : p.fg),
                   ),
                 ),
                 if (state == _StopState.bus) ...[
@@ -573,7 +581,7 @@ class _Stop extends StatelessWidget {
           const SizedBox(width: 8),
           ApproxText(
             trailing,
-            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.pickup ? Colors.white : GB.mutedOnInk),
+            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.pickup ? p.fg : p.muted),
           ),
         ],
       ),
@@ -582,17 +590,19 @@ class _Stop extends StatelessWidget {
 }
 
 class _TimelinePainter extends CustomPainter {
-  _TimelinePainter(this.above, this.below);
+  _TimelinePainter(this.above, this.below, this.solid, this.dash);
   final _Line above;
   final _Line below;
+  final Color solid;
+  final Color dash;
 
   void _segment(Canvas canvas, double x, double y0, double y1, _Line kind) {
     if (kind == _Line.none) return;
     if (kind == _Line.solid) {
-      canvas.drawRect(Rect.fromLTRB(x - 1, y0, x + 1, y1), Paint()..color = GB.accent);
+      canvas.drawRect(Rect.fromLTRB(x - 1, y0, x + 1, y1), Paint()..color = solid);
       return;
     }
-    final paint = Paint()..color = GB.inkLine;
+    final paint = Paint()..color = dash;
     for (var y = y0; y < y1; y += 6) {
       canvas.drawRect(Rect.fromLTRB(x - 1, y, x + 1, (y + 3).clamp(y0, y1)), paint);
     }
@@ -606,7 +616,7 @@ class _TimelinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TimelinePainter old) => old.above != above || old.below != below;
+  bool shouldRepaint(_TimelinePainter old) => old.above != above || old.below != below || old.solid != solid || old.dash != dash;
 }
 
 /// Bus details: where it is, how fresh, when it reaches your pickup.
@@ -643,17 +653,38 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
                 decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.radius)),
                 child: eta == null
                     ? Text(
-                        pickup == null ? 'Set a pickup to see when it reaches you' : 'This bus has passed your pickup or goes the other way',
+                        pickup == null ? 'Set a stop to see when it reaches you' : 'This bus has passed your stop or goes the other way',
                         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: GB.ink),
                       )
-                    : ApproxText('At your pickup in ≈${eta.minutes} min', style: num(21, color: GB.ink)),
+                    : ApproxText('At your stop in ≈${eta.minutes} min', style: num(21, color: GB.ink)),
               ),
               const SizedBox(height: 14),
-              Text('Alerts and "Follow on Lock Screen" will work in the iPhone app.', style: TextStyle(fontSize: 13, color: context.gb.muted)),
+              const NoteBox(
+                title: 'Coming with the phone app',
+                text: 'Alerts and following a bus on the Lock Screen will work in the iPhone and Android app.',
+                icon: Icons.phone_iphone,
+              ),
             ],
           );
         },
       );
     },
   );
+}
+
+/// Colours of the Live map's bottom sheet: black in dark mode, white with a shadow in light mode.
+class _SheetPalette {
+  const _SheetPalette._(this.light);
+  final bool light;
+  factory _SheetPalette.of(BuildContext context) => _SheetPalette._(Theme.of(context).brightness == Brightness.light);
+
+  Color get bg => light ? Colors.white : const Color(0xFF191B18);
+  Color get fg => light ? GB.ink : Colors.white;
+  Color get muted => light ? GB.muted : GB.mutedOnInk;
+  Color get tabBg => light ? GB.grey : const Color(0xFF262924);
+  Color get tabSel => light ? GB.ink : GB.accent;
+  Color get tabSelFg => light ? Colors.white : GB.ink;
+  Color get solid => light ? GB.ink : GB.accent; // line behind the bus, passed dots
+  Color get dash => light ? const Color(0xFFC9CCC4) : GB.inkLine;
+  Color get ring => light ? GB.ink : Colors.white; // the stop's ring
 }

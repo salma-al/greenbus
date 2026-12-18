@@ -1,4 +1,5 @@
 import 'package:flutter/semantics.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'geo.dart';
@@ -24,6 +25,29 @@ bool alertActiveNow(SavedAlert a, DateTime now) {
   return a.on && a.days.contains(now.weekday) && m >= a.from && m < a.to;
 }
 
+/// The switched-on alert that starts soonest: (alert, "7:00", "Sun" / "today" / "tomorrow"),
+/// or "Watching" if one is running now. Null when no alert is on.
+(SavedAlert, String, String?)? nextAlert(Prefs prefs, DateTime now) {
+  (SavedAlert, String, String?)? best;
+  var bestIn = 1 << 30;
+  final m = now.hour * 60 + now.minute;
+  for (final a in prefs.alerts.where((a) => a.on)) {
+    if (alertActiveNow(a, now)) return (a, 'Watching', null);
+    final start = a.kind == 'at' ? a.value : a.from;
+    for (var i = 0; i <= 7; i++) {
+      final day = now.add(Duration(days: i)).weekday;
+      if (!a.days.contains(day) || (i == 0 && m >= start)) continue;
+      final inMin = i * 1440 + start - m;
+      if (inMin < bestIn) {
+        bestIn = inMin;
+        best = (a, hhmm(start), i == 0 ? 'today' : (i == 1 ? 'tomorrow' : _dayNames[day]));
+      }
+      break;
+    }
+  }
+  return best;
+}
+
 /// "Watching" now, or when it next starts: "Next 7:00" today, "Next Sun 7:00" later.
 String alertState(SavedAlert a, DateTime now) {
   if (!a.on) return 'Off';
@@ -38,7 +62,7 @@ String alertState(SavedAlert a, DateTime now) {
 }
 
 String _place(SavedAlert a, Prefs prefs) {
-  if (a.pickupIndex >= prefs.pickups.length) return 'a removed pickup';
+  if (a.pickupIndex >= prefs.pickups.length) return 'a removed stop';
   final label = prefs.pickups[a.pickupIndex].label;
   return label.startsWith('near ') ? label.substring(5) : label;
 }
@@ -194,7 +218,7 @@ class AlertsScreen extends StatelessWidget {
               const SizedBox(height: 14),
             ],
             if (prefs.pickups.isEmpty)
-              _Note('Alerts are tied to a pickup. Set one first: on the Live map, press and hold where you wait.')
+              _Note('Alerts are tied to a stop. Set one first: on the Live map, press and hold where you wait.')
             else if (prefs.alerts.isEmpty)
               _Note('No alerts yet. Make one for your morning bus with New alert.')
             else ...[
@@ -244,11 +268,7 @@ class AlertsScreen extends StatelessWidget {
   }
 }
 
-Future<void> showNewAlert(BuildContext context, Prefs prefs) => showGbSheet(
-  context,
-  title: 'New alert',
-  builder: (_) => _NewAlertForm(prefs: prefs),
-);
+Future<void> showNewAlert(BuildContext context, Prefs prefs) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewAlertScreen()));
 
 class _Note extends StatelessWidget {
   const _Note(this.text);
@@ -408,30 +428,30 @@ class _SwipeToDeleteState extends State<_SwipeToDelete> with SingleTickerProvide
   }
 }
 
-class _NewAlertForm extends StatefulWidget {
-  const _NewAlertForm({required this.prefs});
-  final Prefs prefs;
+/// New alert, full screen: type tabs, then labelled sections, a note, and Cancel / Save.
+class NewAlertScreen extends StatefulWidget {
+  const NewAlertScreen({super.key});
 
   @override
-  State<_NewAlertForm> createState() => _NewAlertFormState();
+  State<NewAlertScreen> createState() => _NewAlertScreenState();
 }
 
-class _NewAlertFormState extends State<_NewAlertForm> {
+class _NewAlertScreenState extends State<NewAlertScreen> {
   String kind = 'time';
-  int pickup = 0;
+  int? stop;
   int minutes = 10;
   int metres = 500;
-  int target = 7 * 60; // "At a time": when the bus should reach the pickup
+  int target = 7 * 60; // "At a time": when the bus should reach the stop
   int flex = 10;
   Set<int> days = {7, 1, 2, 3, 4};
   int from = 7 * 60;
   int to = 8 * 60 + 30;
 
-  @override
-  void initState() {
-    super.initState();
-    pickup = widget.prefs.usualPickup.clamp(0, widget.prefs.pickups.length - 1);
-  }
+  static const _titles = {
+    'zone': ('Alert when a bus enters the zone', 'Get a ping when a bus comes within a set distance of your stop.'),
+    'time': ('Alert before the bus arrives', 'Get a ping a set number of minutes before a bus reaches your stop.'),
+    'at': ('Catch a bus around a time', 'We pick the bus closest to your time and tell you when to leave.'),
+  };
 
   Future<void> _pickTime(bool start) async {
     final v = start ? from : to;
@@ -445,131 +465,514 @@ class _NewAlertFormState extends State<_NewAlertForm> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
+    final prefs = scope.prefs;
     final c = context.gb;
-    final label = TextStyle(fontSize: 14, color: c.muted);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'zone', label: Text('Near pickup')),
-            ButtonSegment(value: 'time', label: Text('Minutes before')),
-            ButtonSegment(value: 'at', label: Text('At a time')),
-          ],
-          selected: {kind},
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(selectedBackgroundColor: GB.accent, selectedForegroundColor: GB.ink, shape: const StadiumBorder()),
-          onSelectionChanged: (s) => setState(() => kind = s.first),
-        ),
-        const SizedBox(height: 14),
-        Text('Pickup', style: label),
-        Wrap(
-          spacing: 8,
+    final s = (stop ?? prefs.usualPickup).clamp(0, prefs.pickups.isEmpty ? 0 : prefs.pickups.length - 1);
+    final pick = prefs.pickups.isEmpty ? null : prefs.pickups[s];
+    final model = scope.feed.routeFor(prefs.line);
+    final dest = pick == null
+        ? ''
+        : (model?.destination(pick.direction == 'go' ? Direction.go : Direction.back) ?? (pick.direction == 'go' ? 'Nasr City' : 'October'));
+    final (title, summary) = _titles[kind]!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
-            for (var i = 0; i < widget.prefs.pickups.length; i++)
-              ChoiceChip(
-                label: Text(widget.prefs.pickups[i].label),
-                selected: pickup == i,
-                shape: const StadiumBorder(),
-                selectedColor: GB.accent,
-                onSelected: (_) => setState(() => pickup = i),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                children: [
+                  Row(
+                    children: [
+                      SquareButton(icon: Icons.arrow_back, label: 'Back', onTap: () => Navigator.of(context).maybePop()),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'New alert',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.muted),
+                            ),
+                            Semantics(
+                              header: true,
+                              child: Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.15)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(summary, style: TextStyle(fontSize: 15, height: 1.4, color: c.muted)),
+                  const SizedBox(height: 18),
+                  _TypeTabs(value: kind, onChanged: (k) => setState(() => kind = k)),
+                  if (kind == 'zone' && model != null && pick != null) ...[const SizedBox(height: 14), _ZoneMap(model: model, stop: pick, metres: metres)],
+                  const SizedBox(height: 20),
+                  const SectionLabel('Your stop', icon: Icons.place_outlined),
+                  _StopRow(
+                    name: pick == null ? 'No stop set yet' : _capital(pick.label),
+                    detail: pick == null ? 'Press and hold on the Live map where you wait' : '${prefs.line} to $dest',
+                    canChange: prefs.pickups.length > 1,
+                    onChange: () => setState(() => stop = (s + 1) % prefs.pickups.length),
+                  ),
+                  const SizedBox(height: 20),
+                  if (kind == 'time') ...[
+                    const SectionLabel('How early', icon: Icons.timer_outlined),
+                    _BigStepper(
+                      value: '$minutes',
+                      unit: ' min',
+                      lessTip: 'One minute less',
+                      moreTip: 'One minute more',
+                      onLess: () => setState(() => minutes = (minutes - 1).clamp(1, 45)),
+                      onMore: () => setState(() => minutes = (minutes + 1).clamp(1, 45)),
+                    ),
+                    const SizedBox(height: 8),
+                    _Choices(values: const [5, 10, 15, 20], label: (v) => '$v', selected: minutes, onSelect: (v) => setState(() => minutes = v)),
+                  ] else if (kind == 'zone') ...[
+                    const SectionLabel('Zone size', icon: Icons.radar),
+                    _Choices(values: const [300, 500, 800], label: (v) => '$v m', selected: metres, onSelect: (v) => setState(() => metres = v)),
+                  ] else ...[
+                    const SectionLabel('Bus at my stop around', icon: Icons.schedule),
+                    _BigStepper(
+                      value: hhmm(target),
+                      unit: '',
+                      lessTip: '5 min earlier',
+                      moreTip: '5 min later',
+                      onLess: () => setState(() => target = (target - 5) % 1440),
+                      onMore: () => setState(() => target = (target + 5) % 1440),
+                    ),
+                    const SizedBox(height: 20),
+                    const SectionLabel('How flexible', icon: Icons.swap_horiz),
+                    _Choices(values: const [5, 10, 15], label: (v) => '$v min', selected: flex, onSelect: (v) => setState(() => flex = v)),
+                  ],
+                  const SizedBox(height: 20),
+                  SectionLabel(kind == 'at' ? 'Days' : 'Days and hours', icon: Icons.calendar_today_outlined),
+                  _DayPicker(days: days, onToggle: (d) => setState(() => days.contains(d) ? days.remove(d) : days.add(d))),
+                  if (kind != 'at') ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Text('Only between', style: TextStyle(fontSize: 14, color: c.muted)),
+                        const Spacer(),
+                        _TimeChip(text: hhmm(from), onTap: () => _pickTime(true)),
+                        const SizedBox(width: 8),
+                        _TimeChip(text: hhmm(to), onTap: () => _pickTime(false)),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  if (kind == 'time')
+                    const NoteBox(title: 'How the minutes are counted', text: 'We work it out from the bus\'s live speed and the usual traffic at this hour.')
+                  else if (kind == 'at')
+                    NoteBox(
+                      title: 'How it works',
+                      text:
+                          'Each day we pick the bus expected closest to ${hhmm(target)}, within $flex min either way, and alert you when it\'s time to leave (your walk is ${prefs.walkMinutes} min). If no bus is in that window, we tell you.',
+                    )
+                  else
+                    const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Alerts ring once the iPhone or Android app is installed. A web page can\'t ring reliably in the background.',
+                    style: TextStyle(fontSize: 12, height: 1.4, color: c.muted),
+                  ),
+                ],
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 58,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        style: FilledButton.styleFrom(backgroundColor: c.fill, foregroundColor: c.text, shape: const StadiumBorder()),
+                        child: const Text('Cancel', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 58,
+                      child: FilledButton(
+                        onPressed: days.isEmpty || pick == null
+                            ? null
+                            : () {
+                                final sorted = days.toList()..sort();
+                                prefs.addAlert(
+                                  kind == 'at'
+                                      ? SavedAlert(kind: 'at', pickupIndex: s, value: target, days: sorted, from: target - flex, to: target + flex)
+                                      : SavedAlert(kind: kind, pickupIndex: s, value: kind == 'time' ? minutes : metres, days: sorted, from: from, to: to),
+                                );
+                                Navigator.of(context).pop();
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: GB.accent,
+                          foregroundColor: GB.ink,
+                          disabledBackgroundColor: dark ? GB.inkInner : GB.grey,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text('Save', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 10),
-        if (kind == 'time') ...[
-          ApproxText('Alert me ≈$minutes min before the bus reaches my pickup', style: label),
-          Slider(value: minutes.toDouble(), min: 2, max: 30, divisions: 28, label: '$minutes min', onChanged: (v) => setState(() => minutes = v.round())),
-        ] else if (kind == 'at') ...[
-          Text('The bus I want at my pickup', style: label),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              IconButton.filledTonal(tooltip: '5 min earlier', onPressed: () => setState(() => target = (target - 5) % 1440), icon: const Icon(Icons.remove)),
-              Expanded(
-                child: Text(hhmm(target), textAlign: TextAlign.center, style: num(32)),
-              ),
-              IconButton.filledTonal(tooltip: '5 min later', onPressed: () => setState(() => target = (target + 5) % 1440), icon: const Icon(Icons.add)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text('How flexible are you?', style: label),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final f in const [5, 10, 15])
-                ChoiceChip(
-                  label: Text('±$f min'),
-                  selected: flex == f,
-                  shape: const StadiumBorder(),
-                  selectedColor: GB.accent,
-                  onSelected: (_) => setState(() => flex = f),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'We pick the bus closest to ${hhmm(target)} and tell you when to leave, counting your walk. If none comes between ${hhmm(target - flex)} and ${hhmm(target + flex)}, we say so.',
-            style: label.copyWith(fontSize: 13, height: 1.4),
-          ),
-          const SizedBox(height: 10),
-        ] else ...[
-          Text('Alert me when the bus is within $metres m of my pickup', style: label),
-          Slider(value: metres.toDouble(), min: 200, max: 2000, divisions: 18, label: '$metres m', onChanged: (v) => setState(() => metres = v.round())),
-        ],
-        Text('Days', style: label),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final d in [7, 1, 2, 3, 4, 5, 6])
-              FilterChip(
-                label: Text(_dayNames[d]!),
-                selected: days.contains(d),
-                showCheckmark: false,
-                shape: const StadiumBorder(),
-                selectedColor: GB.accent,
-                onSelected: (on) => setState(() => on ? days.add(d) : days.remove(d)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (kind != 'at')
-          Row(
-            children: [
-              Text('Between', style: label),
-              TextButton(
-                onPressed: () => _pickTime(true),
-                child: Text(hhmm(from), style: num(17, color: context.gb.text)),
-              ),
-              Text('and', style: label),
-              TextButton(
-                onPressed: () => _pickTime(false),
-                child: Text(hhmm(to), style: num(17, color: context.gb.text)),
-              ),
-            ],
-          ),
-        const SizedBox(height: 12),
-        PrimaryButton(
-          label: 'Save alert',
-          onTap: days.isEmpty
-              ? null
-              : () {
-                  widget.prefs.addAlert(
-                    kind == 'at'
-                        ? SavedAlert(kind: 'at', pickupIndex: pickup, value: target, days: days.toList()..sort(), from: target - flex, to: target + flex)
-                        : SavedAlert(
-                            kind: kind,
-                            pickupIndex: pickup,
-                            value: kind == 'time' ? minutes : metres,
-                            days: days.toList()..sort(),
-                            from: from,
-                            to: to,
+      ),
+    );
+  }
+}
+
+String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+class _TypeTabs extends StatelessWidget {
+  const _TypeTabs({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _tabs = [('zone', 'Near stop', Icons.radar), ('time', 'Minutes before', Icons.timer_outlined), ('at', 'At a time', Icons.schedule)];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.pill)),
+      child: Row(
+        children: [
+          for (final (k, label, icon) in _tabs)
+            Expanded(
+              child: Semantics(
+                selected: k == value,
+                button: true,
+                label: label,
+                excludeSemantics: true,
+                child: Material(
+                  color: k == value ? GB.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(GB.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(GB.pill),
+                    onTap: () => onChanged(k),
+                    child: SizedBox(
+                      height: 46,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 16, color: k == value ? GB.ink : c.text),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, fontWeight: k == value ? FontWeight.w600 : FontWeight.w500, color: k == value ? GB.ink : c.text),
+                            ),
                           ),
-                  );
-                  Navigator.of(context).pop();
-                },
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StopRow extends StatelessWidget {
+  const _StopRow({required this.name, required this.detail, required this.canChange, required this.onChange});
+  final String name;
+  final String detail;
+  final bool canChange;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: c.block, shape: BoxShape.circle),
+            child: const Icon(Icons.place, size: 20, color: GB.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: c.muted),
+                ),
+              ],
+            ),
+          ),
+          if (canChange)
+            SquareButton(
+              icon: Icons.swap_vert,
+              label: 'Use my other stop',
+              background: Theme.of(context).brightness == Brightness.dark ? c.blockInner : Colors.white,
+              onTap: onChange,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BigStepper extends StatelessWidget {
+  const _BigStepper({required this.value, required this.unit, required this.lessTip, required this.moreTip, required this.onLess, required this.onMore});
+  final String value;
+  final String unit;
+  final String lessTip;
+  final String moreTip;
+  final VoidCallback onLess;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget round(String sign, String tip, VoidCallback onTap, bool strong) => Semantics(
+      button: true,
+      label: tip,
+      excludeSemantics: true,
+      child: Material(
+        color: strong ? GB.ink : (dark ? c.blockInner : Colors.white),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(width: 48, height: 48, child: Icon(sign == '+' ? Icons.add : Icons.remove, color: strong ? GB.accent : c.text)),
         ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        children: [
+          round('−', lessTip, onLess, false),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: value, style: num(48, height: 1)),
+                  TextSpan(
+                    text: unit,
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: c.muted),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          round('+', moreTip, onMore, true),
+        ],
+      ),
+    );
+  }
+}
+
+class _Choices extends StatelessWidget {
+  const _Choices({required this.values, required this.label, required this.selected, required this.onSelect});
+  final List<int> values;
+  final String Function(int) label;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      children: [
+        for (var i = 0; i < values.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Semantics(
+              selected: values[i] == selected,
+              button: true,
+              child: Material(
+                color: values[i] == selected ? (dark ? GB.accent : GB.ink) : (dark ? c.blockInner : Colors.white),
+                shape: StadiumBorder(side: values[i] == selected ? BorderSide.none : BorderSide(color: dark ? GB.inkLine : const Color(0xFFDADDD5))),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => onSelect(values[i]),
+                  child: SizedBox(
+                    height: 40,
+                    child: Center(
+                      child: Text(
+                        label(values[i]),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: values[i] == selected ? (dark ? GB.ink : Colors.white) : c.text),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _DayPicker extends StatelessWidget {
+  const _DayPicker({required this.days, required this.onToggle});
+  final Set<int> days;
+  final ValueChanged<int> onToggle;
+
+  static const _order = [7, 1, 2, 3, 4, 5, 6];
+  static const _long = {7: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday'};
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: Semantics(
+              selected: days.contains(_order[i]),
+              button: true,
+              label: _long[_order[i]],
+              excludeSemantics: true,
+              child: Material(
+                color: days.contains(_order[i]) ? c.block : c.fill,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => onToggle(_order[i]),
+                  child: SizedBox(
+                    height: 44,
+                    child: Center(
+                      child: Text(
+                        _long[_order[i]]![0],
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: days.contains(_order[i]) ? GB.accent : c.text),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({required this.text, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Material(
+      color: c.fill,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Text(text, style: num(16, color: c.text)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small map of the zone: the circle around the stop, on the route.
+class _ZoneMap extends StatelessWidget {
+  const _ZoneMap({required this.model, required this.stop, required this.metres});
+  final RouteModel model;
+  final Pickup stop;
+  final int metres;
+
+  @override
+  Widget build(BuildContext context) {
+    final dir = stop.direction == 'go' ? Direction.go : Direction.back;
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(GB.radius),
+        child: SizedBox(
+          height: 180,
+          child: IgnorePointer(
+            child: FlutterMap(
+              key: ValueKey('zone-$metres-${stop.point.latitude}'),
+              options: MapOptions(
+                initialCenter: stop.point,
+                initialZoom: metres <= 300 ? 14.8 : (metres <= 500 ? 14.2 : 13.6),
+                backgroundColor: GB.mapLight,
+                interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+              ),
+              children: [
+                PolylineLayer(
+                  polylines: [Polyline(points: model.line(dir).points, strokeWidth: 4, color: GB.ink)],
+                ),
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: stop.point,
+                      radius: metres.toDouble(),
+                      useRadiusInMeter: true,
+                      color: GB.accent.withValues(alpha: 0.25),
+                      borderColor: GB.greenText,
+                      borderStrokeWidth: 2,
+                    ),
+                  ],
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: stop.point,
+                      width: 18,
+                      height: 18,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: GB.ink, width: 4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

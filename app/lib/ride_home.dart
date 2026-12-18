@@ -98,7 +98,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(color: GB.ink, borderRadius: BorderRadius.circular(GB.radiusSmall)),
                           child: const Text(
-                            'Set your own work day and pickups in Settings → My trips. The suggestions follow them.',
+                            'Set your own work day and stops in Settings → My trips. The suggestions follow them.',
                             style: TextStyle(fontSize: 13, height: 1.4, color: Colors.white),
                           ),
                         ),
@@ -126,7 +126,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                       const SizedBox(height: 8),
                       ApproxText(
                         homePickup == null
-                            ? 'Add a pickup for the way home: on the Live map choose "to $homeDest", then press and hold where you wait.'
+                            ? 'Add a stop for the way home: on the Live map choose "to $homeDest", then press and hold where you wait.'
                             : 'Suggested buses home appear here once a few days of bus times are logged. Until then, open the Live map around ${finish == null ? 'the end of your day' : '≈${clock(finish)}'}.',
                         style: const TextStyle(fontSize: 14, height: 1.4, color: GB.mutedOnInk),
                       ),
@@ -134,10 +134,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                ApproxText(
-                  "There's no timetable, so times are estimates (≈) from live buses and past days.",
-                  style: TextStyle(fontSize: 13, height: 1.45, color: c.muted),
-                ),
+                const NoteBox(title: 'Why the ≈', text: "There's no timetable, so times are estimates from live buses and past days."),
                 if (prefs.rideHomeOn) ...[
                   const SizedBox(height: 8),
                   Align(

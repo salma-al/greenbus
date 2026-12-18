@@ -40,7 +40,7 @@ class MyTripsScreen extends StatelessWidget {
                 header: true,
                 child: const Text('My trips', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w500, letterSpacing: -1)),
               ),
-              const _Head('Line', 'Your bus line. Directions below are filled in from it.'),
+              const _Head('Line', icon: Icons.directions_bus_outlined, 'Your bus line. Directions below are filled in from it.'),
               for (final l in const ['G1', 'G2']) ...[
                 _LineCard(
                   line: l,
@@ -51,7 +51,7 @@ class MyTripsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
-              _Head('Directions', 'Set from $line. Change them if your days are different.'),
+              _Head('Directions', icon: Icons.swap_horiz, 'Set from $line. Change them if your days are different.'),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(9)),
@@ -75,8 +75,8 @@ class MyTripsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const _Head('Pickups', 'A pin on the route where you wait. Not a fixed stop.'),
-              if (prefs.pickups.isEmpty) _PickupRow(small: 'No pickup yet', title: 'Press and hold on the map', onChange: onOpenMap),
+              const _Head('Stops', icon: Icons.place_outlined, 'A pin on the route where you wait. The bus stops anywhere, so put it where you stand.'),
+              if (prefs.pickups.isEmpty) _PickupRow(small: 'No stop set yet', title: 'Press and hold on the map', onChange: onOpenMap),
               for (var i = 0; i < prefs.pickups.length; i++) ...[
                 _PickupRow(
                   small: _tripName(prefs, prefs.pickups[i]) + (i == prefs.usualPickup && prefs.pickups.length > 1 ? ' · usual' : ''),
@@ -87,9 +87,10 @@ class MyTripsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
-              const _Head('Timing', null),
+              const _Head('Timing', icon: Icons.schedule, null),
               _Stepper(
-                label: 'Walk to pickup',
+                icon: Icons.directions_walk,
+                label: 'Walk to stop',
                 sub: 'Used for “Leave in N min”',
                 value: '${prefs.walkMinutes} min',
                 lessTip: 'Shorter walk',
@@ -99,6 +100,7 @@ class MyTripsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _Stepper(
+                icon: Icons.work_outline,
                 label: 'Work day',
                 sub: 'Counted from when you get to work',
                 value: workdayLabel(prefs.workdayMinutes),
@@ -107,6 +109,8 @@ class MyTripsScreen extends StatelessWidget {
                 onLess: () => prefs.setWorkday(prefs.workdayMinutes - 30),
                 onMore: () => prefs.setWorkday(prefs.workdayMinutes + 30),
               ),
+              const SizedBox(height: 8),
+              _RideHomeToggle(prefs: prefs),
             ],
           );
         },
@@ -135,8 +139,9 @@ String _routeDetail(RouteModel? m) {
 }
 
 class _Head extends StatelessWidget {
-  const _Head(this.title, this.sub);
+  const _Head(this.title, this.sub, {required this.icon});
   final String title;
+  final IconData icon;
   final String? sub;
 
   @override
@@ -147,7 +152,13 @@ class _Head extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+          child: Row(
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 8),
+              Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
         if (sub != null) Text(sub!, style: TextStyle(fontSize: 14, color: context.gb.muted)),
       ],
@@ -365,7 +376,7 @@ class _PickupRow extends StatelessWidget {
               ),
               if (onDelete != null)
                 IconButton(
-                  tooltip: 'Delete pickup',
+                  tooltip: 'Delete stop',
                   onPressed: onDelete,
                   icon: Icon(Icons.delete_outline, color: c.muted),
                 ),
@@ -393,6 +404,7 @@ class _PickupRow extends StatelessWidget {
 
 class _Stepper extends StatelessWidget {
   const _Stepper({
+    required this.icon,
     required this.label,
     required this.sub,
     required this.value,
@@ -401,6 +413,7 @@ class _Stepper extends StatelessWidget {
     required this.onLess,
     required this.onMore,
   });
+  final IconData icon;
   final String label;
   final String sub;
   final String value;
@@ -436,7 +449,15 @@ class _Stepper extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Row(
+                  children: [
+                    Icon(icon, size: 16, color: c.muted),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
                 Text(sub, style: TextStyle(fontSize: 13, color: c.muted)),
               ],
             ),
@@ -447,6 +468,43 @@ class _Stepper extends StatelessWidget {
             child: Text(value, textAlign: TextAlign.center, style: num(16)),
           ),
           round(Icons.add, moreTip, onMore),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ride home is optional: when on, Home shows its tile.
+class _RideHomeToggle extends StatelessWidget {
+  const _RideHomeToggle({required this.prefs});
+  final Prefs prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(9)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.home_outlined, size: 16, color: c.muted),
+                    const SizedBox(width: 6),
+                    const Flexible(
+                      child: Text('Ride home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                Text('Optional. Shows the best bus home on Home', style: TextStyle(fontSize: 13, color: c.muted)),
+              ],
+            ),
+          ),
+          GbToggle(value: prefs.rideHomeOn, label: 'Ride home', onChanged: prefs.setRideHome),
         ],
       ),
     );
