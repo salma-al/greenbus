@@ -63,8 +63,8 @@ class SettingsScreen extends StatelessWidget {
               onSelect: prefs.setLockStyle,
             ),
             const SizedBox(height: 6),
-            _Toggle(prefs, 'where', 'Where the bus is now', '"at Kasr El Aini"'),
-            _Toggle(prefs, 'stopsLeft', 'Landmarks left', 'The bar under the time'),
+            _Toggle(prefs, 'where', 'Where the bus is now', '"near Kasr El Aini"'),
+            _Toggle(prefs, 'stopsLeft', 'Progress', 'The line under the time'),
             _Toggle(prefs, 'updated', 'Last updated', '"Live, 3 s"'),
             _Toggle(prefs, 'speed', 'Speed', '"31 km/h"'),
             _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow'),
@@ -249,15 +249,15 @@ class _LockPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final appDark = Theme.of(context).brightness == Brightness.dark;
     final dark = prefs.lockStyle == 'dark' || (prefs.lockStyle == 'match' && appDark);
-    final card = dark ? GB.ink.withValues(alpha: 0.78) : Colors.white.withValues(alpha: 0.82);
+    final card = dark ? GB.ink.withValues(alpha: 0.86) : Colors.white.withValues(alpha: 0.9);
     final fg = dark ? Colors.white : GB.ink;
     final muted = dark ? GB.mutedOnInk : GB.muted;
     final items = prefs.lockItems;
-    const done = 6, total = 8; // sample: 6 of 8 landmarks passed
+    final extra = [if (items['where'] == true) 'near Kasr El Aini', if (items['speed'] == true) '31 km/h'].join(' · ');
     return Semantics(
       label: 'Lock Screen preview',
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(14, 22, 14, 14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           // a stand-in wallpaper, so the card is shown the way it sits on a phone
@@ -268,31 +268,38 @@ class _LockPreview extends StatelessWidget {
           ),
         ),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(18)),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(20)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${prefs.line} to Nasr City',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg),
+                  Container(
+                    height: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    decoration: BoxDecoration(color: GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          prefs.line,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                        const SizedBox(width: 3),
+                        const Icon(Icons.arrow_forward, size: 12, color: GB.accent),
+                      ],
                     ),
                   ),
+                  const Spacer(),
                   if (items['updated'] == true) ...[
                     Container(
-                      width: 7,
-                      height: 7,
+                      width: 6,
+                      height: 6,
                       decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Live, 3 s',
-                      style: num(13, weight: FontWeight.w400, color: muted),
-                    ),
+                    const SizedBox(width: 5),
+                    Text('Live', style: TextStyle(fontSize: 12, color: muted)),
                   ],
                 ],
               ),
@@ -301,42 +308,28 @@ class _LockPreview extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text.rich(TextSpan(children: approxSpans('≈4 min', num(36, color: fg)))),
-                  const SizedBox(width: 10),
+                  Text.rich(TextSpan(children: approxSpans('≈4 min', num(30, color: fg)))),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      [if (items['where'] == true) 'at Kasr El Aini', if (items['speed'] == true) '31 km/h'].join(' · '),
-                      textAlign: TextAlign.right,
+                      'to Tahrir',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: num(14, weight: FontWeight.w400, color: muted),
+                      style: TextStyle(fontSize: 14, color: muted),
                     ),
                   ),
                 ],
               ),
+              if (extra.isNotEmpty)
+                Text(
+                  extra,
+                  style: num(12, weight: FontWeight.w400, color: muted),
+                ),
               if (items['stopsLeft'] == true) ...[
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (var i = 0; i < total; i++) ...[
-                      Expanded(
-                        child: Container(
-                          height: 8,
-                          decoration: BoxDecoration(color: i < done ? fg : (dark ? GB.inkLine : GB.grey), borderRadius: BorderRadius.circular(4)),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: GB.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: GB.ink, width: 3),
-                      ),
-                    ),
-                  ],
+                SizedBox(
+                  height: 12,
+                  child: CustomPaint(size: Size.infinite, painter: _LockProgress(0.7, fg, dark ? GB.inkLine : const Color(0xFFD5D8D0))),
                 ),
               ],
             ],
@@ -345,4 +338,51 @@ class _LockPreview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One thin line: done part in the text colour, the bus as an accent dot, the pickup hollow at the end.
+class _LockProgress extends CustomPainter {
+  _LockProgress(this.progress, this.done, this.rest);
+  final double progress;
+  final Color done;
+  final Color rest;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    final end = size.width - 6;
+    final at = 6 + (end - 6) * progress;
+    final line = Paint()
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(6, y), Offset(end, y), line..color = rest);
+    canvas.drawLine(Offset(6, y), Offset(at, y), line..color = done);
+    canvas.drawCircle(
+      Offset(end, y),
+      4.5,
+      Paint()
+        ..color = rest.withValues(alpha: 1)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawCircle(
+      Offset(end, y),
+      4.5,
+      Paint()
+        ..color = done
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    canvas.drawCircle(Offset(at, y), 6, Paint()..color = GB.accent);
+    canvas.drawCircle(
+      Offset(at, y),
+      6,
+      Paint()
+        ..color = GB.ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LockProgress old) => old.progress != progress || old.done != done || old.rest != rest;
 }

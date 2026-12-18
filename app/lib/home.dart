@@ -330,7 +330,7 @@ class _ActiveAlerts extends StatelessWidget {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
-                        child: Icon(on[i].kind == 'zone' ? Icons.radar : Icons.schedule, size: 18, color: c.text),
+                        child: Icon(alertIcon(on[i]), size: 18, color: c.text),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

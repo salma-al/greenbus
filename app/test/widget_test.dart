@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
 import 'package:greenbus/feed.dart';
 import 'package:greenbus/geo.dart';
@@ -212,6 +213,22 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pump();
     expect(prefs.alerts, isEmpty);
+  });
+
+  test('"At a time" picks the bus nearest the target, inside the rider\'s window', () async {
+    final now = DateTime(2026, 12, 20, 6, 40);
+    final etas = model.etasTo(tahrir.point, Direction.go, [
+      Bus.fromJson(busBeforeTahrir(6000, speed: 30)..['key'] = 'a'), // 12 min: 6:52
+      Bus.fromJson(busBeforeTahrir(10000, speed: 30)..['key'] = 'b'), // 20 min: 7:00
+    ]);
+    expect(pickAtTimeBus(etas, now, 7 * 60, 10)!.bus.bus.key, 'b');
+    expect(pickAtTimeBus(etas, now, 7 * 60 + 30, 5), isNull); // nothing near 7:30
+    final leave = leaveAt(pickAtTimeBus(etas, now, 7 * 60, 10)!, now, 5);
+    expect(leave, DateTime(2026, 12, 20, 6, 55));
+    final prefs = await prefsWith(pickup: true);
+    final alert = SavedAlert(kind: 'at', pickupIndex: 0, value: 420, days: [7, 1, 2, 3, 4], from: 410, to: 430);
+    expect(alertTitle(alert, prefs), '7:00 bus near Tahrir'); // tests ride to Nasr City both ways
+    expect(alertRowDetail(alert), 'Around 7:00 ±10 min, Sun to Thu');
   });
 
   test('picking a line fills in the usual directions', () async {

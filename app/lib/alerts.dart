@@ -29,10 +29,10 @@ String alertState(SavedAlert a, DateTime now) {
   if (!a.on) return 'Off';
   if (alertActiveNow(a, now)) return 'Watching';
   final m = now.hour * 60 + now.minute;
-  if (a.days.contains(now.weekday) && m < a.from) return 'Next ${hhmm(a.from)}';
+  if (a.days.contains(now.weekday) && m < a.from) return 'Next ${hhmm(a.kind == 'at' ? a.value : a.from)}';
   for (var i = 1; i <= 7; i++) {
     final day = now.add(Duration(days: i)).weekday;
-    if (a.days.contains(day)) return 'Next ${i == 1 ? 'tomorrow' : _dayNames[day]} ${hhmm(a.from)}';
+    if (a.days.contains(day)) return 'Next ${i == 1 ? 'tomorrow' : _dayNames[day]} ${hhmm(a.kind == 'at' ? a.value : a.from)}';
   }
   return 'Off';
 }
@@ -44,13 +44,63 @@ String _place(SavedAlert a, Prefs prefs) {
 }
 
 /// Short name: "Bus near Tahrir" or "10 min before Tahrir".
-String alertTitle(SavedAlert a, Prefs prefs) => a.kind == 'zone' ? 'Bus near ${_place(a, prefs)}' : '${a.value} min before ${_place(a, prefs)}';
+String alertTitle(SavedAlert a, Prefs prefs) => switch (a.kind) {
+  'zone' => 'Bus near ${_place(a, prefs)}',
+  'at' => '${hhmm(a.value)} bus ${_toWhere(a, prefs)}',
+  _ => '${a.value} min before ${_place(a, prefs)}',
+};
+
+/// "to work" for the morning trip's direction, "home" for the evening one.
+String _toWhere(SavedAlert a, Prefs prefs) {
+  if (a.pickupIndex >= prefs.pickups.length) return 'near ${_place(a, prefs)}';
+  final dir = prefs.pickups[a.pickupIndex].direction;
+  if (dir == prefs.morningDir && dir != prefs.eveningDir) return 'to work';
+  if (dir == prefs.eveningDir && dir != prefs.morningDir) return 'home';
+  return 'near ${_place(a, prefs)}';
+}
+
+IconData alertIcon(SavedAlert a) => switch (a.kind) {
+  'zone' => Icons.radar,
+  'at' => Icons.alarm,
+  _ => Icons.schedule,
+};
+
+/// How flexible an "At a time" alert is: the rider's own window, in minutes either side.
+int atFlex(SavedAlert a) => (a.to - a.from) ~/ 2;
+
+/// "Around 7:00 ±10 min". The ± is the window the rider chose, not a data estimate.
+String atLabel(SavedAlert a) => 'Around ${hhmm(a.value)} ±${atFlex(a)} min';
+
+/// For an "At a time" alert: among buses heading to the pickup, the one whose arrival is
+/// closest to [target] (minutes since midnight) and within ±[flex] minutes. Null if none is.
+Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, int flex) {
+  final nowMin = now.hour * 60 + now.minute;
+  Eta? best;
+  var bestGap = 1 << 30;
+  for (final e in etas) {
+    final gap = (nowMin + e.minutes - target).abs();
+    if (gap <= flex && gap < bestGap) {
+      best = e;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/// When to send "leave now" for that bus: its arrival minus the walk to the pickup.
+DateTime leaveAt(Eta bus, DateTime now, int walkMinutes) => now.add(Duration(minutes: bus.minutes - walkMinutes));
 
 /// "500 m zone · Sun to Thu" or "Sun to Thu · 7:00 to 8:30".
-String alertSchedule(SavedAlert a) => a.kind == 'zone' ? '${a.value} m zone · ${daysLabel(a.days)}' : '${daysLabel(a.days)} · ${hhmm(a.from)} to ${hhmm(a.to)}';
+String alertSchedule(SavedAlert a) => switch (a.kind) {
+  'zone' => '${a.value} m zone · ${daysLabel(a.days)}',
+  'at' => '${atLabel(a)} · ${daysLabel(a.days)}',
+  _ => '${daysLabel(a.days)} · ${hhmm(a.from)} to ${hhmm(a.to)}',
+};
 
 /// "500 m zone, Sun to Thu, 7:00 to 8:30" or "Sun to Thu, 7:00 to 8:30".
-String alertRowDetail(SavedAlert a) => '${a.kind == 'zone' ? '${a.value} m zone, ' : ''}${daysLabel(a.days)}, ${hhmm(a.from)} to ${hhmm(a.to)}';
+String alertRowDetail(SavedAlert a) => a.kind == 'at'
+    ? '${atLabel(a)}, ${daysLabel(a.days)}'
+    : '${a.kind == 'zone' ? '${a.value} m zone, ' : ''}${daysLabel(a.days)}, ${hhmm(a.from)} to ${hhmm(a.to)}';
 
 class AlertsScreen extends StatelessWidget {
   const AlertsScreen({super.key});
@@ -240,7 +290,7 @@ class _AlertRow extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
-              child: Icon(alert.kind == 'zone' ? Icons.radar : Icons.schedule, size: 20, color: alert.on ? c.text : c.muted),
+              child: Icon(alertIcon(alert), size: 20, color: alert.on ? c.text : c.muted),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -371,6 +421,8 @@ class _NewAlertFormState extends State<_NewAlertForm> {
   int pickup = 0;
   int minutes = 10;
   int metres = 500;
+  int target = 7 * 60; // "At a time": when the bus should reach the pickup
+  int flex = 10;
   Set<int> days = {7, 1, 2, 3, 4};
   int from = 7 * 60;
   int to = 8 * 60 + 30;
@@ -400,8 +452,9 @@ class _NewAlertFormState extends State<_NewAlertForm> {
       children: [
         SegmentedButton<String>(
           segments: const [
+            ButtonSegment(value: 'zone', label: Text('Near pickup')),
             ButtonSegment(value: 'time', label: Text('Minutes before')),
-            ButtonSegment(value: 'zone', label: Text('Bus gets close')),
+            ButtonSegment(value: 'at', label: Text('At a time')),
           ],
           selected: {kind},
           showSelectedIcon: false,
@@ -427,6 +480,39 @@ class _NewAlertFormState extends State<_NewAlertForm> {
         if (kind == 'time') ...[
           ApproxText('Alert me ≈$minutes min before the bus reaches my pickup', style: label),
           Slider(value: minutes.toDouble(), min: 2, max: 30, divisions: 28, label: '$minutes min', onChanged: (v) => setState(() => minutes = v.round())),
+        ] else if (kind == 'at') ...[
+          Text('The bus I want at my pickup', style: label),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              IconButton.filledTonal(tooltip: '5 min earlier', onPressed: () => setState(() => target = (target - 5) % 1440), icon: const Icon(Icons.remove)),
+              Expanded(
+                child: Text(hhmm(target), textAlign: TextAlign.center, style: num(32)),
+              ),
+              IconButton.filledTonal(tooltip: '5 min later', onPressed: () => setState(() => target = (target + 5) % 1440), icon: const Icon(Icons.add)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('How flexible are you?', style: label),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final f in const [5, 10, 15])
+                ChoiceChip(
+                  label: Text('±$f min'),
+                  selected: flex == f,
+                  shape: const StadiumBorder(),
+                  selectedColor: GB.accent,
+                  onSelected: (_) => setState(() => flex = f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'We pick the bus closest to ${hhmm(target)} and tell you when to leave, counting your walk. If none comes between ${hhmm(target - flex)} and ${hhmm(target + flex)}, we say so.',
+            style: label.copyWith(fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 10),
         ] else ...[
           Text('Alert me when the bus is within $metres m of my pickup', style: label),
           Slider(value: metres.toDouble(), min: 200, max: 2000, divisions: 18, label: '$metres m', onChanged: (v) => setState(() => metres = v.round())),
@@ -447,20 +533,21 @@ class _NewAlertFormState extends State<_NewAlertForm> {
           ],
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Text('Between', style: label),
-            TextButton(
-              onPressed: () => _pickTime(true),
-              child: Text(hhmm(from), style: num(17)),
-            ),
-            Text('and', style: label),
-            TextButton(
-              onPressed: () => _pickTime(false),
-              child: Text(hhmm(to), style: num(17)),
-            ),
-          ],
-        ),
+        if (kind != 'at')
+          Row(
+            children: [
+              Text('Between', style: label),
+              TextButton(
+                onPressed: () => _pickTime(true),
+                child: Text(hhmm(from), style: num(17, color: context.gb.text)),
+              ),
+              Text('and', style: label),
+              TextButton(
+                onPressed: () => _pickTime(false),
+                child: Text(hhmm(to), style: num(17, color: context.gb.text)),
+              ),
+            ],
+          ),
         const SizedBox(height: 12),
         PrimaryButton(
           label: 'Save alert',
@@ -468,7 +555,16 @@ class _NewAlertFormState extends State<_NewAlertForm> {
               ? null
               : () {
                   widget.prefs.addAlert(
-                    SavedAlert(kind: kind, pickupIndex: pickup, value: kind == 'time' ? minutes : metres, days: days.toList()..sort(), from: from, to: to),
+                    kind == 'at'
+                        ? SavedAlert(kind: 'at', pickupIndex: pickup, value: target, days: days.toList()..sort(), from: target - flex, to: target + flex)
+                        : SavedAlert(
+                            kind: kind,
+                            pickupIndex: pickup,
+                            value: kind == 'time' ? minutes : metres,
+                            days: days.toList()..sort(),
+                            from: from,
+                            to: to,
+                          ),
                   );
                   Navigator.of(context).pop();
                 },

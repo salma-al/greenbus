@@ -37,7 +37,7 @@ class SavedAlert {
     on: j['on'] as bool? ?? true,
   );
 
-  final String kind; // 'zone' (value = metres) or 'time' (value = minutes before)
+  final String kind; // 'zone' (value = metres), 'time' (value = minutes before) or 'at' (value = target time; from/to = the rider's window)
   final int pickupIndex;
   final int value;
   final List<int> days; // DateTime.weekday values
