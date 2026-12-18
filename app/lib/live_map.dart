@@ -1,0 +1,479 @@
+import 'dart:math' as math;
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'api.dart';
+import 'feed.dart';
+import 'geo.dart';
+import 'prefs.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+Direction dirOf(Pickup? p) => p?.direction == 'back' ? Direction.back : Direction.go;
+Direction dirNamed(String d) => d == 'back' ? Direction.back : Direction.go;
+
+/// Speed shown for a bus, or used for estimates.
+double speedOf(Bus b) => (b.speedKmh != null && b.speedKmh! >= 8) ? b.speedKmh! : fallbackSpeedKmh;
+
+/// Map layers shared by the Live map and the mini map on Home.
+List<Widget> routeLayers({
+  required RouteModel model,
+  required Direction direction,
+  required List<Bus> buses,
+  required bool dark,
+  LatLng? pickup,
+  bool labels = true,
+  void Function(PlacedBus)? onBusTap,
+}) {
+  final routeColor = dark ? const Color(0xFFE9EBE5) : GB.ink;
+  final line = model.line(direction);
+  final placed = [for (final b in buses) model.place(b)].whereType<PlacedBus>().toList();
+
+  // Lime stretch: from the next bus coming to the pickup, to the pickup.
+  List<LatLng> ahead = [];
+  if (pickup != null) {
+    final target = line.project(pickup);
+    final etas = model.etasTo(pickup, direction, buses);
+    if (target != null) {
+      final from = etas.isNotEmpty ? etas.first.bus.projection.along : math.max(0.0, target.along - 1500);
+      ahead = line.slice(from, target.along);
+    }
+  }
+
+  return [
+    PolylineLayer(polylines: [
+      Polyline(points: model.line(direction == Direction.go ? Direction.back : Direction.go).points, color: routeColor.withValues(alpha: 0.18), strokeWidth: 4),
+      Polyline(points: line.points, color: routeColor, strokeWidth: 5),
+      if (ahead.length > 1) Polyline(points: ahead, color: GB.lime, strokeWidth: 7, borderColor: dark ? Colors.transparent : GB.ink, borderStrokeWidth: dark ? 0 : 1),
+    ]),
+    MarkerLayer(markers: [
+      for (final (s, _) in model.landmarks(direction))
+        Marker(
+          point: s.point,
+          width: labels ? 130 : 12,
+          height: 14,
+          alignment: labels ? const Alignment(0.82, 0) : Alignment.center,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: GB.ink, width: 2.5)),
+            ),
+            if (labels) ...[
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  stationLabel(s),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: dark ? Colors.white : GB.ink,
+                    shadows: [for (final o in const [Offset(1, 1), Offset(-1, -1), Offset(1, -1), Offset(-1, 1)]) Shadow(color: dark ? GB.ink : GB.mapLight, offset: o)],
+                  ),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      if (pickup != null)
+        Marker(
+          point: line.project(pickup)?.point ?? pickup,
+          width: 30,
+          height: 30,
+          child: Semantics(
+            label: 'Your pickup',
+            child: Container(
+              decoration: BoxDecoration(color: GB.ink, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+              child: const Center(child: CircleAvatar(radius: 5, backgroundColor: GB.lime)),
+            ),
+          ),
+        ),
+      for (final p in placed)
+        Marker(
+          point: p.bus.point,
+          width: 42,
+          height: 42,
+          child: BusDot(placed: p, destination: model.destination(p.direction), onTap: onBusTap == null ? null : () => onBusTap(p)),
+        ),
+    ]),
+  ];
+}
+
+/// A bus: lime = towards the route's end (Nasr City on G1), black = towards October.
+/// The arrow points the way it is driving.
+class BusDot extends StatelessWidget {
+  const BusDot({super.key, required this.placed, required this.destination, this.onTap, this.size = 40});
+  final PlacedBus placed;
+  final String destination;
+  final VoidCallback? onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final toEnd = placed.direction == Direction.go;
+    final heading = placed.bus.heading ?? placed.projection.bearing;
+    return Semantics(
+      button: onTap != null,
+      label: 'Bus to $destination, heading ${heading.round()} degrees',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: toEnd ? GB.lime : GB.ink,
+            shape: BoxShape.circle,
+            border: Border.all(color: toEnd ? GB.ink : Colors.white, width: 3),
+            boxShadow: const [BoxShadow(color: Color(0x40111311), blurRadius: 12, offset: Offset(0, 4))],
+          ),
+          child: Transform.rotate(
+            angle: heading * math.pi / 180,
+            child: Icon(Icons.navigation, size: size * 0.5, color: toEnd ? GB.ink : GB.lime),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LiveMapScreen extends StatefulWidget {
+  const LiveMapScreen({super.key, this.showTiles = true});
+  final bool showTiles;
+
+  @override
+  State<LiveMapScreen> createState() => _LiveMapScreenState();
+}
+
+class _LiveMapScreenState extends State<LiveMapScreen> {
+  final _map = MapController();
+  Direction? _direction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Live(builder: (context, prefs, feed) {
+      final model = feed.routeFor(prefs.line);
+      final pickup = prefs.pickup;
+      final direction = _direction ?? dirNamed(prefs.tripDirection());
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final top = MediaQuery.of(context).padding.top;
+
+      return Stack(children: [
+        Positioned.fill(
+          child: ColoredBox(
+            color: dark ? const Color(0xFF1A1C19) : GB.mapLight,
+            child: FlutterMap(
+              mapController: _map,
+              options: MapOptions(
+                initialCenter: pickup?.point ?? const LatLng(30.03, 31.2),
+                initialZoom: pickup != null ? 13.5 : 11,
+                onLongPress: model == null ? null : (_, point) => _confirmPickup(context, prefs, model, point, direction),
+              ),
+              children: [
+                if (widget.showTiles)
+                  TileLayer(
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.salmaal.greenbus',
+                    tileBuilder: dark ? darkModeTileBuilder : _softTiles,
+                  ),
+                if (model != null)
+                  ...routeLayers(
+                    model: model,
+                    direction: direction,
+                    buses: feed.buses,
+                    dark: dark,
+                    pickup: pickup?.point,
+                    onBusTap: (p) => showBusDetail(context, model, p),
+                  ),
+                if (widget.showTiles) SimpleAttributionLayer.singleLink(text: '© OpenStreetMap'),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          top: top + 10,
+          child: Row(children: [
+            SquareButton(
+              icon: Icons.swap_horiz,
+              label: 'Switch line, now ${prefs.line}',
+              onTap: () => prefs.setLine(prefs.line == 'G1' ? 'G2' : 'G1'),
+              background: Colors.white,
+              color: GB.ink,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Center(child: FreshnessPill())),
+            const SizedBox(width: 8),
+            SquareButton(
+              icon: Icons.my_location,
+              label: pickup == null ? 'Show the whole route' : 'Centre on my pickup',
+              background: Colors.white,
+              color: GB.ink,
+              onTap: () {
+                if (pickup != null) {
+                  _map.move(pickup.point, 14);
+                } else if (model != null) {
+                  _map.fitCamera(CameraFit.coordinates(coordinates: model.go.points, padding: const EdgeInsets.all(40)));
+                }
+              },
+            ),
+          ]),
+        ),
+        Positioned(
+          left: 10,
+          right: 10,
+          bottom: 104 + MediaQuery.of(context).padding.bottom,
+          child: _DirectionSheet(
+            model: model,
+            feed: feed,
+            prefs: prefs,
+            direction: direction,
+            onDirection: (d) => setState(() => _direction = d),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  static Widget _softTiles(BuildContext context, Widget tile, TileImage image) => ColorFiltered(
+        colorFilter: const ColorFilter.matrix([
+          0.55, 0.3, 0.1, 0, 30, //
+          0.2, 0.65, 0.1, 0, 30,
+          0.2, 0.3, 0.45, 0, 30,
+          0, 0, 0, 1, 0,
+        ]),
+        child: tile,
+      );
+
+  Future<void> _confirmPickup(BuildContext context, Prefs prefs, RouteModel model, LatLng point, Direction direction) async {
+    final p = model.line(direction).project(point);
+    if (p == null) return;
+    if (p.offset > 600) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That spot is too far from the bus line. Press and hold on the route.')));
+      return;
+    }
+    final near = model.nearestStation(p.point);
+    final label = near == null ? 'on the route' : 'near ${stationLabel(near)}';
+    await showGbSheet(context, title: 'Wait here?', builder: (sheetContext) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Your pickup $label, for buses to ${model.destination(direction)}.', style: const TextStyle(fontSize: 17)),
+        const SizedBox(height: 6),
+        Text('The pin snapped to the bus line. Times will be counted to this spot.', style: TextStyle(fontSize: 14, color: sheetContext.gb.muted)),
+        const SizedBox(height: 16),
+        PrimaryButton(
+          label: 'Save as my pickup',
+          onTap: () {
+            prefs.addPickup(Pickup(label: label, point: p.point, direction: direction.name));
+            Navigator.of(sheetContext).pop();
+          },
+        ),
+      ]);
+    });
+  }
+}
+
+class _DirectionSheet extends StatelessWidget {
+  const _DirectionSheet({required this.model, required this.feed, required this.prefs, required this.direction, required this.onDirection});
+  final RouteModel? model;
+  final Feed feed;
+  final Prefs prefs;
+  final Direction direction;
+  final ValueChanged<Direction> onDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = model;
+    final muted = const TextStyle(fontSize: 14, color: GB.mutedOnInk);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+      decoration: BoxDecoration(color: context.gb.block, borderRadius: BorderRadius.circular(GB.radius)),
+      child: DefaultTextStyle(
+        style: const TextStyle(fontFamily: GB.font, color: Colors.white),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (m == null)
+            Padding(padding: const EdgeInsets.all(8), child: Text(feed.routesFailed ? 'Can\'t load the route. Retrying…' : 'Loading the route…'))
+          else ...[
+            _Tabs(model: m, direction: direction, onDirection: onDirection),
+            const SizedBox(height: 12),
+            ..._body(context, m, muted),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _body(BuildContext context, RouteModel m, TextStyle muted) {
+    final pickup = prefs.pickup;
+    if (pickup == null) {
+      return [
+        const Text('Set your pickup', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Row(children: [
+          Expanded(child: Text('Press and hold on the route where you wait.', style: muted)),
+          InfoButton(label: 'How pickups work', color: GB.mutedOnInk, onTap: () => PickupGuide.show(context)),
+        ]),
+      ];
+    }
+    final etas = m.etasTo(pickup.point, direction, feed.buses);
+    if (etas.isEmpty) {
+      return [
+        Text('Next at your pickup', style: muted),
+        Text('No buses to ${m.destination(direction)} yet', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.2)),
+        const SizedBox(height: 4),
+        Text('They appear here as soon as one is heading your way.', style: muted),
+      ];
+    }
+    final next = etas.first;
+    final bus = next.bus;
+    final landmarks = m.landmarks(direction);
+    final target = m.line(direction).project(pickup.point)!.along;
+    (Station, double)? passed;
+    (Station, double)? upcoming;
+    for (final l in landmarks) {
+      if (l.$2 <= bus.projection.along) passed = l;
+      if (l.$2 > bus.projection.along && l.$2 < target - 150 && upcoming == null) upcoming = l;
+    }
+    final mPerMin = speedOf(bus.bus) * 1000 / 60;
+    return [
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Next at your pickup', style: muted),
+            Text('≈${next.minutes} min', style: num(40, color: Colors.white, height: 1)),
+          ]),
+        ),
+        Text('give or take ${next.spread} min\n${bus.bus.speedKmh?.round() ?? '–'} km/h', textAlign: TextAlign.right, style: muted.copyWith(height: 1.5, fontFeatures: GB.tabular)),
+      ]),
+      const SizedBox(height: 10),
+      if (passed != null) _Stop(name: stationLabel(passed.$1), trailing: 'passed', state: _StopState.bus),
+      if (upcoming != null) _Stop(name: stationLabel(upcoming.$1), trailing: '${((upcoming.$2 - bus.projection.along) / mPerMin).round()} min', state: _StopState.next),
+      _Stop(name: 'Your pickup, ${pickup.label}', trailing: '${next.minutes} min', state: _StopState.pickup),
+    ];
+  }
+}
+
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.model, required this.direction, required this.onDirection});
+  final RouteModel model;
+  final Direction direction;
+  final ValueChanged<Direction> onDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: context.gb.blockInner, borderRadius: BorderRadius.circular(GB.pill)),
+      child: Row(children: [
+        for (final d in Direction.values)
+          Expanded(
+            child: Semantics(
+              selected: d == direction,
+              button: true,
+              child: Material(
+                color: d == direction ? GB.lime : Colors.transparent,
+                borderRadius: BorderRadius.circular(GB.pill),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(GB.pill),
+                  onTap: () => onDirection(d),
+                  child: SizedBox(
+                    height: 40,
+                    child: Center(
+                      child: Text(
+                        '${model.route.line} to ${model.destination(d)}',
+                        style: TextStyle(fontSize: 14, fontWeight: d == direction ? FontWeight.w600 : FontWeight.w500, color: d == direction ? GB.ink : GB.mutedOnInk),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+enum _StopState { bus, next, pickup }
+
+class _Stop extends StatelessWidget {
+  const _Stop({required this.name, required this.trailing, required this.state});
+  final String name;
+  final String trailing;
+  final _StopState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = switch (state) {
+      _StopState.bus => Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(color: GB.lime, shape: BoxShape.circle, border: Border.all(color: const Color(0xFF2B2F29), width: 4)),
+        ),
+      _StopState.next => Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: GB.mutedOnInk, width: 2))),
+      _StopState.pickup => Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(color: GB.lime, shape: BoxShape.circle, boxShadow: [BoxShadow(color: GB.lime.withValues(alpha: 0.25), spreadRadius: 5)]),
+        ),
+    };
+    return SizedBox(
+      height: 34,
+      child: Row(children: [
+        SizedBox(width: 24, child: Center(child: dot)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15, fontWeight: state == _StopState.pickup ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.next ? GB.mutedOnInk : Colors.white)),
+        ),
+        Text(trailing, style: num(14, weight: FontWeight.w400, color: GB.mutedOnInk)),
+      ]),
+    );
+  }
+}
+
+/// Bus details: where it is, how fresh, when it reaches your pickup.
+Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) {
+  final scope = AppScope.of(context);
+  return showGbSheet(context, title: 'Bus to ${model.destination(p.direction)}', builder: (sheetContext) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([scope.feed, scope.prefs]),
+      builder: (context, _) {
+        final near = model.nearestStation(p.bus.point);
+        final pickup = scope.prefs.pickup;
+        Eta? eta;
+        if (pickup != null) {
+          for (final e in model.etasTo(pickup.point, p.direction, scope.feed.buses)) {
+            if (e.bus.bus.key == p.bus.key) eta = e;
+          }
+        }
+        final speed = p.bus.speedKmh;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            '${near == null ? 'On the route' : 'Now near ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
+            style: const TextStyle(fontSize: 17),
+          ),
+          const SizedBox(height: 8),
+          const Align(alignment: Alignment.centerLeft, child: FreshnessPill()),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: GB.lime, borderRadius: BorderRadius.circular(GB.radius)),
+            child: eta == null
+                ? Text(pickup == null ? 'Set a pickup to see when it reaches you' : 'This bus has passed your pickup or goes the other way',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: GB.ink))
+                : Row(children: [
+                    Expanded(child: Text('At your pickup in ≈${eta.minutes} min', style: num(21, color: GB.ink))),
+                    Text('±${eta.spread} min', style: num(15, weight: FontWeight.w500, color: GB.limeText)),
+                  ]),
+          ),
+          const SizedBox(height: 14),
+          Text('Alerts and "Follow on Lock Screen" will work in the iPhone app.', style: TextStyle(fontSize: 13, color: context.gb.muted)),
+        ]);
+      },
+    );
+  });
+}

@@ -1,24 +1,86 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'alerts.dart';
 import 'api.dart';
-import 'map_screen.dart';
+import 'feed.dart';
+import 'home.dart';
+import 'live_map.dart';
+import 'prefs.dart';
+import 'settings.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
-void main() {
-  runApp(GreenBusApp(api: HttpGreenBusApi()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await Prefs.open();
+  final feed = Feed(HttpGreenBusApi())..start();
+  runApp(GreenBusApp(prefs: prefs, feed: feed));
 }
 
 class GreenBusApp extends StatelessWidget {
-  const GreenBusApp({super.key, required this.api, this.showTiles = true});
+  const GreenBusApp({super.key, required this.prefs, required this.feed, this.showTiles = true});
 
-  final GreenBusApi api;
+  final Prefs prefs;
+  final Feed feed;
+
+  /// Off in tests, which have no network for map tiles.
   final bool showTiles;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'GreenBus',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4CAF50))),
-      home: MapScreen(api: api, showTiles: showTiles),
+    return AppScope(
+      prefs: prefs,
+      feed: feed,
+      child: ListenableBuilder(
+        listenable: prefs,
+        builder: (context, _) => MaterialApp(
+          title: 'GreenBus',
+          debugShowCheckedModeBanner: false,
+          themeMode: prefs.themeMode,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          home: Shell(showTiles: showTiles),
+        ),
+      ),
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key, this.showTiles = true});
+  final bool showTiles;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomeScreen(onOpenTab: (i) => setState(() => _tab = i)),
+      LiveMapScreen(showTiles: widget.showTiles),
+      const AlertsScreen(),
+      const SettingsScreen(),
+    ];
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _tab = 0); // Android back goes Home first
+      },
+      child: Scaffold(
+        body: Stack(children: [
+          Positioned.fill(child: IndexedStack(index: _tab, children: pages)),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 26 + MediaQuery.of(context).padding.bottom,
+            child: Center(child: GbTabBar(index: _tab, onSelect: (i) => setState(() => _tab = i))),
+          ),
+        ]),
+      ),
     );
   }
 }
