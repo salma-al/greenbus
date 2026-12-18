@@ -44,7 +44,7 @@ Deploy (one time, free Cloudflare account):
 npx wrangler login
 npx wrangler d1 create greenbus          # copy the printed database_id into wrangler.jsonc
 npm run db:migrate                        # create the tables in the real database
-npm run deploy                            # prints https://greenbus.<your-subdomain>.workers.dev
+npm run deploy                            # builds the web app, then deploys both
 ```
 
 Check it: open `…/health`, `…/v1/routes` and `…/v1/live` in a browser.
@@ -52,14 +52,19 @@ See the log: `npx wrangler d1 execute greenbus --remote --command "select * from
 
 Free-plan budget: Workers 100k requests/day; the 5 s edge cache means most phone requests never reach the Durable Object. D1 free allows 100k row writes/day; the logger writes about one row per running bus per minute.
 
+Live at https://greenbus.salma-al.workers.dev: the web app at `/`, the API at `/v1/*` and `/health`.
+`npm run deploy` needs Flutter installed, because it builds the web app first. `npm run deploy:worker-only` skips that step, but then it also serves no web app.
+
 ## App: run
 
 ```sh
 cd app
 flutter pub get
 flutter test
-flutter run --dart-define=API_BASE=https://greenbus.<your-subdomain>.workers.dev
+flutter run -d chrome             # or an iPhone/Android device; talks to the deployed backend
 ```
+
+On a phone with no install, open https://greenbus.salma-al.workers.dev in Safari and choose Share → Add to Home Screen. To use a local backend, add `--dart-define=API_BASE=http://localhost:8787`.
 
 The map uses OpenStreetMap tiles, which is fine for personal use. Before sharing the app widely, switch to a tile provider with a free tier meant for apps, per the [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/).
 

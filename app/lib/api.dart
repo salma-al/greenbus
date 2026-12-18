@@ -3,9 +3,15 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
-/// Address of our Cloudflare Worker. Set it when building:
-///   flutter run --dart-define=API_BASE=https://greenbus.YOUR-SUBDOMAIN.workers.dev
-const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8787');
+/// Address of our Cloudflare Worker.
+/// Override when building: flutter run --dart-define=API_BASE=http://localhost:8787
+const _apiBaseOverride = String.fromEnvironment('API_BASE');
+const _deployedApiBase = 'https://greenbus.salma-al.workers.dev';
+
+String get apiBase {
+  if (_apiBaseOverride.isNotEmpty) return _apiBaseOverride;
+  return _deployedApiBase;
+}
 
 class Station {
   Station({required this.id, required this.order, required this.name, required this.direction, required this.point});
@@ -113,8 +119,8 @@ abstract class GreenBusApi {
 }
 
 class HttpGreenBusApi implements GreenBusApi {
-  HttpGreenBusApi({String base = apiBase, http.Client? client})
-      : _base = Uri.parse(base),
+  HttpGreenBusApi({String? base, http.Client? client})
+      : _base = Uri.parse(base ?? apiBase),
         _client = client ?? http.Client();
 
   final Uri _base;

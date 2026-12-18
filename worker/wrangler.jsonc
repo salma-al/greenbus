@@ -5,6 +5,14 @@
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
 
+  // The web version of the app (built by `npm run build:web`) is served from the same address.
+  // API paths always go to the Worker code first.
+  "assets": {
+    "directory": "../app/build/web",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/health"]
+  },
+
   // Log bus positions once a minute (the code skips runs outside service hours).
   "triggers": { "crons": ["* * * * *"] },
 
