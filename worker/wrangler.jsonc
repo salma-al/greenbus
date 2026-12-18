@@ -17,8 +17,7 @@
     {
       "binding": "DB",
       "database_name": "greenbus",
-      // Replace with the id printed by `npx wrangler d1 create greenbus`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "0eb69192-4399-41bf-81c5-42ea34abbc38",
       "migrations_dir": "migrations"
     }
   ],
