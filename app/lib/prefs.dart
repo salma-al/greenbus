@@ -66,12 +66,13 @@ class Prefs extends ChangeNotifier {
   int workdayMinutes = 9 * 60;
   String morningDir = 'go'; // G1: to Nasr City
   String eveningDir = 'back'; // G1: to October
-  int walkMinutes = 3; // from where you are to your pickup
+  int walkMinutes = 5; // from where you are to your pickup
   DateTime? arrivedAt; // today's arrival at work, if set
   String lockStyle = 'match'; // match | light | dark
   Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'speed': false, 'autoStart': true};
   List<SavedAlert> alerts = [];
   bool seenPickupGuide = false;
+  bool rideHomeOn = false; // Ride home is optional; off until the rider sets it up
 
   void _load() {
     themeMode = ThemeMode.values.firstWhere((m) => m.name == _sp.getString('themeMode'), orElse: () => ThemeMode.system);
@@ -82,7 +83,8 @@ class Prefs extends ChangeNotifier {
     workdayMinutes = _sp.getInt('workdayMinutes') ?? 9 * 60;
     morningDir = _sp.getString('morningDir') ?? 'go';
     eveningDir = _sp.getString('eveningDir') ?? 'back';
-    walkMinutes = _sp.getInt('walkMinutes') ?? 3;
+    walkMinutes = _sp.getInt('walkMinutes') ?? 5;
+    rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
     final arrived = _sp.getString('arrivedAt');
     arrivedAt = arrived == null ? null : DateTime.tryParse(arrived);
     lockStyle = _sp.getString('lockStyle') ?? 'match';
@@ -143,6 +145,7 @@ class Prefs extends ChangeNotifier {
   void setArrivedAt(DateTime t) => _set(() => arrivedAt = t, () => _sp.setString('arrivedAt', t.toIso8601String()));
   void setLockStyle(String v) => _set(() => lockStyle = v, () => _sp.setString('lockStyle', v));
   void setLockItem(String k, bool v) => _set(() => lockItems[k] = v, () => _sp.setString('lockItems', jsonEncode(lockItems)));
+  void setRideHome(bool on) => _set(() => rideHomeOn = on, () => _sp.setBool('rideHomeOn', on));
   void markPickupGuideSeen() => _set(() => seenPickupGuide = true, () => _sp.setBool('seenPickupGuide', true));
 
   void addPickup(Pickup p, {bool makeUsual = true}) => _set(() {

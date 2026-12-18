@@ -138,6 +138,22 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                   "There's no timetable, so times are estimates (≈) from live buses and past days.",
                   style: TextStyle(fontSize: 13, height: 1.45, color: c.muted),
                 ),
+                if (prefs.rideHomeOn) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () {
+                        prefs.setRideHome(false);
+                        Navigator.of(context).maybePop();
+                      },
+                      child: Text(
+                        'Turn off Ride home',
+                        style: TextStyle(color: c.text, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             );
           },

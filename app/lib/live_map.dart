@@ -387,14 +387,19 @@ class _DirectionSheet extends StatelessWidget {
               children: [
                 Text('Next at your pickup', style: muted),
                 ApproxText('≈${next.minutes} min', style: num(40, color: Colors.white, height: 1)),
+                const SizedBox(height: 4),
+                Text('could be ${next.spread} min earlier or later', style: muted.copyWith(fontSize: 13)),
               ],
             ),
           ),
-          Text(
-            '±${next.spread} min\n${speed ?? '–'} km/h',
-            textAlign: TextAlign.right,
-            style: muted.copyWith(height: 1.5, fontFeatures: GB.tabular),
-          ),
+          if (speed != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('$speed km/h', style: num(17, color: Colors.white)),
+                Text('bus speed now', style: muted.copyWith(fontSize: 12)),
+              ],
+            ),
         ],
       ),
       const SizedBox(height: 10),
@@ -406,7 +411,7 @@ class _DirectionSheet extends StatelessWidget {
           children: [
             if (passed != null) _Stop(name: stationLabel(passed.$1), trailing: 'passed', state: _StopState.passed, above: _Line.none, below: _Line.solid),
             _Stop(
-              name: near == null || ahead.any((l) => l.$1 == near) ? 'Bus now' : 'Bus now, near ${stationLabel(near)}',
+              name: near == null || near == passed?.$1 || ahead.any((l) => l.$1 == near) ? 'Bus now' : 'Bus now, near ${stationLabel(near)}',
               trailing: speed == null ? '' : '$speed km/h',
               state: _StopState.bus,
               above: passed != null ? _Line.solid : _Line.none,

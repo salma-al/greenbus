@@ -120,14 +120,16 @@ void main() {
   testWidgets('Home asks for a pickup first', (tester) async {
     await pumpApp(tester, await prefsWith(), []);
     expect(find.text('Set your pickup'), findsOneWidget);
-    expect(find.text('No pickup yet'), findsOneWidget);
+    expect(find.text('Pick your line and pickup'), findsOneWidget);
+    expect(find.text('Ride home'), findsOneWidget); // optional: offered, not set up
+    expect(find.text('Set up'), findsOneWidget);
   });
 
   testWidgets('Home shows the next bus with ≈ and polls every 5 s', (tester) async {
-    final api = await pumpApp(tester, await prefsWith(pickup: true), [busBeforeTahrir(2000)]);
-    expect(approx('Next bus in ≈4 min'), findsOneWidget);
-    expect(approx('Leave in 1 min to catch it · ±1 min'), findsOneWidget); // 4 min minus a 3 min walk
-    expect(find.textContaining('Your usual pickup: near Tahrir'), findsOneWidget);
+    final api = await pumpApp(tester, await prefsWith(pickup: true), [busBeforeTahrir(3000)]);
+    expect(approx('Next bus in ≈6 min'), findsOneWidget);
+    expect(approx('Leave in 1 min (5 min walk)'), findsOneWidget); // 6 min minus the default 5 min walk
+    expect(find.bySemanticsLabel(RegExp('from near Tahrir')), findsOneWidget); // the line pill
     final before = api.liveCalls;
     await tester.pump(livePollInterval);
     expect(api.liveCalls, before + 1);
@@ -139,7 +141,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(approx('≈4 min'), findsNWidgets(2)); // the big countdown and the pickup row
-    expect(find.text('±1 min\n30 km/h'), findsOneWidget);
+    expect(find.text('could be 1 min earlier or later'), findsOneWidget);
+    expect(find.text('30 km/h'), findsWidgets); // top right and on the bus row
+    expect(find.text('bus speed now'), findsOneWidget);
     expect(find.text('Your pickup, near Tahrir'), findsOneWidget);
     expect(find.textContaining('Bus now'), findsOneWidget);
     expect(find.text('G1 to Nasr City'), findsOneWidget);
@@ -171,6 +175,7 @@ void main() {
     final prefs = await prefsWith(pickup: true);
     final now = DateTime.now();
     prefs.setArrivedAt(DateTime(now.year, now.month, now.day, 8, 47));
+    prefs.setRideHome(true);
     await pumpApp(tester, prefs, []);
     expect(approx('≈17:47'), findsOneWidget);
     await tester.tap(approx('≈17:47'));
@@ -186,24 +191,24 @@ void main() {
     final prefs = await prefsWith(pickup: true);
     prefs.addAlert(SavedAlert(kind: 'time', pickupIndex: 0, value: 10, days: [1, 2, 3, 4, 5, 6, 7], from: 0, to: 1439));
     await pumpApp(tester, prefs, []);
-    expect(find.text('Active alerts'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
     expect(find.text('10 min before Tahrir'), findsWidgets);
     expect(find.text('Watching'), findsOneWidget);
   });
 
-  testWidgets('Alerts: white cards with a toggle, swipe left to delete', (tester) async {
+  testWidgets('Alerts: black list with toggles, swipe left to delete', (tester) async {
     final prefs = await prefsWith(pickup: true);
     prefs.addAlert(SavedAlert(kind: 'zone', pickupIndex: 0, value: 500, days: [7, 1, 2, 3, 4], from: 420, to: 510));
     await pumpApp(tester, prefs, []);
     await tester.tap(find.bySemanticsLabel('Alerts').last);
     await tester.pump();
-    expect(find.text('Your alerts'), findsOneWidget);
     expect(find.text('Bus near Tahrir'), findsWidgets);
-    expect(find.text('500 m zone · Sun to Thu'), findsWidgets);
+    expect(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), findsOneWidget);
+    expect(find.textContaining('Watching G1 to Nasr City near Tahrir'), findsOneWidget); // the green banner
     await tester.tap(find.byType(GbToggle));
     await tester.pump();
     expect(prefs.alerts.single.on, isFalse);
-    await tester.drag(find.text('500 m zone · Sun to Thu').last, const Offset(-120, 0));
+    await tester.drag(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), const Offset(-120, 0));
     await tester.pump(const Duration(milliseconds: 400)); // snaps open to show Delete
     await tester.tap(find.text('Delete'));
     await tester.pump();

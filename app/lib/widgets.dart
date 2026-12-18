@@ -354,8 +354,10 @@ class PrimaryButton extends StatelessWidget {
   );
 }
 
-/// Floating black tab bar: the current tab is a lime pill with its name, the others are round.
-class GbTabBar extends StatelessWidget {
+/// Floating black tab bar. The current tab is an accent pill with its name; when you
+/// switch, the pill stretches like a drop of liquid toward the new tab and settles
+/// there (about 0.35 s, and no motion when Reduce Motion is on).
+class GbTabBar extends StatefulWidget {
   const GbTabBar({super.key, required this.index, required this.onSelect});
   final int index;
   final ValueChanged<int> onSelect;
@@ -368,9 +370,48 @@ class GbTabBar extends StatelessWidget {
   ];
 
   @override
+  State<GbTabBar> createState() => _GbTabBarState();
+}
+
+class _GbTabBarState extends State<GbTabBar> with SingleTickerProviderStateMixin {
+  static const _item = 60.0, _gap = 6.0, _pad = 6.0;
+  static const _label = TextStyle(fontFamily: GB.font, fontSize: 15, fontWeight: FontWeight.w600, color: GB.ink);
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 350), value: 1);
+  late int _from = widget.index;
+
+  @override
+  void didUpdateWidget(GbTabBar old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _from = old.index;
+      if (MediaQuery.of(context).disableAnimations) {
+        _c.value = 1;
+      } else {
+        _c.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  double _openWidth(int i, TextScaler scaler) {
+    final tp = TextPainter(
+      text: TextSpan(text: GbTabBar.tabs[i].$2, style: _label),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    return 18 + 22 + 8 + tp.width + 20;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
     return Container(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(_pad),
       decoration: BoxDecoration(
         color: GB.ink,
         borderRadius: BorderRadius.circular(GB.islandRadius),
@@ -378,51 +419,152 @@ class GbTabBar extends StatelessWidget {
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown, // very large text on a narrow phone shrinks the bar instead of clipping it
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < tabs.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              Semantics(
-                selected: i == index,
-                button: true,
-                label: tabs[i].$2,
-                child: ExcludeSemantics(
-                  child: Material(
-                    color: i == index ? GB.accent : GB.inkInner,
-                    borderRadius: BorderRadius.circular(GB.islandItemRadius),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(GB.islandItemRadius),
-                      onTap: () => onSelect(i),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                        child: Container(
-                          height: 60,
-                          constraints: const BoxConstraints(minWidth: 60),
-                          padding: EdgeInsets.symmetric(horizontal: i == index ? 18 : 0),
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(tabs[i].$1, size: 22, color: i == index ? GB.ink : Colors.white),
-                              if (i == index) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  tabs[i].$2,
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: GB.ink),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = _c.value;
+            final ease = Curves.easeInOutCubic.transform(t);
+            final n = GbTabBar.tabs.length;
+            // Item widths: the old tab closes while the new one opens.
+            final widths = [
+              for (var i = 0; i < n; i++)
+                _item +
+                    (_openWidth(i, scaler) - _item) *
+                        (i == widget.index ? ease : (i == _from && _from != widget.index ? 1 - ease : (i == widget.index ? 1 : 0))),
+            ];
+            final lefts = <double>[];
+            var x = 0.0;
+            for (var i = 0; i < n; i++) {
+              lefts.add(x);
+              x += widths[i] + (i < n - 1 ? _gap : 0);
+            }
+            final total = x;
+            // The blob: its leading edge runs ahead, its trailing edge follows late.
+            final fromL = lefts[_from], fromR = lefts[_from] + widths[_from];
+            final toL = lefts[widget.index], toR = lefts[widget.index] + widths[widget.index];
+            final lead = Curves.easeOutCubic.transform(t);
+            final trail = Curves.easeInOutCubic.transform(const Interval(0.3, 1).transform(t));
+            final right = widget.index >= _from;
+            final l = right ? fromL + (toL - fromL) * trail : fromL + (toL - fromL) * lead;
+            final r = right ? fromR + (toR - fromR) * lead : fromR + (toR - fromR) * trail;
+            final stretch = (lead - trail).clamp(0.0, 1.0); // 0 at rest, up to ~0.5 mid-move
+            return SizedBox(
+              width: total,
+              height: _item,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(painter: _BlobPainter(l, r, stretch, [for (var i = 0; i < n; i++) Rect.fromLTWH(lefts[i], 0, widths[i], _item)])),
+                  ),
+                  for (var i = 0; i < n; i++)
+                    Positioned(
+                      left: lefts[i],
+                      top: 0,
+                      width: widths[i],
+                      height: _item,
+                      child: _TabItem(
+                        icon: GbTabBar.tabs[i].$1,
+                        label: GbTabBar.tabs[i].$2,
+                        selected: i == widget.index,
+                        // the icon turns dark once the blob covers it
+                        onBlob: (lefts[i] + 30 > l && lefts[i] + 30 < r),
+                        open: widths[i] > _item + 12,
+                        labelStyle: _label,
+                        onTap: () => widget.onSelect(i),
                       ),
                     ),
-                  ),
-                ),
+                ],
               ),
-            ],
-          ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _BlobPainter extends CustomPainter {
+  _BlobPainter(this.left, this.right, this.stretch, this.items);
+  final double left, right, stretch;
+  final List<Rect> items; // the round dark buttons sit under the blob
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height;
+    final under = Paint()..color = GB.inkInner;
+    for (final r in items) {
+      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(h / 2)), under);
+    }
+    final paint = Paint()..color = GB.accent;
+    final w = right - left;
+    // Liquid neck: while stretched, the middle pinches in a little.
+    final pinch = h * 0.18 * stretch;
+    final r = h / 2;
+    if (pinch < 0.5 || w < h * 1.6) {
+      canvas.drawRRect(RRect.fromLTRBR(left, 0, right, h, Radius.circular(r)), paint);
+      return;
+    }
+    final mid = (left + right) / 2;
+    final path = Path()
+      ..moveTo(left + r, 0)
+      ..quadraticBezierTo(mid, pinch * 2, right - r, 0)
+      ..arcToPoint(Offset(right - r, h), radius: Radius.circular(r))
+      ..quadraticBezierTo(mid, h - pinch * 2, left + r, h)
+      ..arcToPoint(Offset(left + r, 0), radius: Radius.circular(r))
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BlobPainter old) => true;
+}
+
+class _TabItem extends StatelessWidget {
+  const _TabItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onBlob,
+    required this.open,
+    required this.labelStyle,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool onBlob;
+  final bool open;
+  final TextStyle labelStyle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(GB.islandItemRadius),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(GB.islandItemRadius),
+            onTap: onTap,
+            child: ClipRect(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 22, color: onBlob ? GB.ink : Colors.white),
+                  if (open) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(label, maxLines: 1, overflow: TextOverflow.clip, softWrap: false, style: labelStyle),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -439,7 +581,8 @@ String clock(DateTime t) => hhmm(t.hour * 60 + t.minute);
 
 /// iOS-style round toggle, 50 x 30: accent track with a dark thumb when on.
 class GbToggle extends StatelessWidget {
-  const GbToggle({super.key, required this.value, required this.onChanged, required this.label, this.dense = false});
+  const GbToggle({super.key, required this.value, required this.onChanged, required this.label, this.dense = false, this.onDark = false});
+  final bool onDark; // off state on a black block
   final bool value;
   final bool dense; // no extra touch padding above and below
   final ValueChanged<bool> onChanged;
@@ -448,7 +591,7 @@ class GbToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final offTrack = dark ? const Color(0xFF3A3F37) : const Color(0xFFD5D8D0);
+    final offTrack = dark || onDark ? const Color(0xFF3A3F37) : const Color(0xFFD5D8D0);
     return Semantics(
       toggled: value,
       label: label,
@@ -469,11 +612,123 @@ class GbToggle extends StatelessWidget {
             child: Container(
               width: 24,
               height: 24,
-              decoration: BoxDecoration(color: value ? GB.ink : Colors.white, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: value ? GB.ink : (onDark ? const Color(0xFF8A8F84) : Colors.white), shape: BoxShape.circle),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The top edge of a grey sheet: rounded corners, a small notch in the middle and a green handle.
+class SheetTop extends StatelessWidget {
+  const SheetTop({super.key, required this.color});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 22,
+    width: double.infinity,
+    child: CustomPaint(painter: _NotchPainter(color)),
+  );
+}
+
+class _NotchPainter extends CustomPainter {
+  _NotchPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, m = w / 2;
+    final path = Path()
+      ..moveTo(0, 22)
+      ..lineTo(0, 20)
+      ..quadraticBezierTo(0, 0, 24, 0)
+      ..lineTo(m - 35, 0)
+      ..cubicTo(m - 19, 0, m - 17, 12, m, 12)
+      ..cubicTo(m + 17, 12, m + 19, 0, m + 35, 0)
+      ..lineTo(w - 24, 0)
+      ..quadraticBezierTo(w, 0, w, 20)
+      ..lineTo(w, 22)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+    if (size.height > 22) canvas.drawRect(Rect.fromLTRB(0, 21.5, w, size.height), Paint()..color = color);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(m - 14, 2, 28, 4), const Radius.circular(2)), Paint()..color = GB.greenText);
+  }
+
+  @override
+  bool shouldRepaint(_NotchPainter old) => old.color != color;
+}
+
+/// A grey sheet with the notched top edge, filling whatever height it's given.
+class NotchedSheet extends StatelessWidget {
+  const NotchedSheet({super.key, required this.color, required this.child});
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _NotchPainter(color),
+    child: Padding(padding: const EdgeInsets.only(top: 22), child: child),
+  );
+}
+
+/// A small outlined pill, such as "All alerts ›".
+class OutlinePill extends StatelessWidget {
+  const OutlinePill({super.key, required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    return Material(
+      color: Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: Theme.of(context).brightness == Brightness.dark ? GB.inkLine : const Color(0xFFB9BDB3), width: 1.5)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.text),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: c.text),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A dashed rounded-rectangle outline.
+class DashedBorderPainter extends CustomPainter {
+  DashedBorderPainter({required this.color, required this.radius});
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)).deflate(0.75));
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, (d + 5).clamp(0, m.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(DashedBorderPainter old) => old.color != color || old.radius != radius;
 }

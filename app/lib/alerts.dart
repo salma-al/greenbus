@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'geo.dart';
 import 'prefs.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -48,133 +49,156 @@ String alertTitle(SavedAlert a, Prefs prefs) => a.kind == 'zone' ? 'Bus near ${_
 /// "500 m zone · Sun to Thu" or "Sun to Thu · 7:00 to 8:30".
 String alertSchedule(SavedAlert a) => a.kind == 'zone' ? '${a.value} m zone · ${daysLabel(a.days)}' : '${daysLabel(a.days)} · ${hhmm(a.from)} to ${hhmm(a.to)}';
 
-enum _Filter { all, on, off }
+/// "500 m zone, Sun to Thu, 7:00 to 8:30" or "Sun to Thu, 7:00 to 8:30".
+String alertRowDetail(SavedAlert a) => '${a.kind == 'zone' ? '${a.value} m zone, ' : ''}${daysLabel(a.days)}, ${hhmm(a.from)} to ${hhmm(a.to)}';
 
-class AlertsScreen extends StatefulWidget {
+class AlertsScreen extends StatelessWidget {
   const AlertsScreen({super.key});
-
-  @override
-  State<AlertsScreen> createState() => _AlertsScreenState();
-}
-
-class _AlertsScreenState extends State<AlertsScreen> {
-  _Filter filter = _Filter.all;
 
   @override
   Widget build(BuildContext context) {
     return Live(
       builder: (context, prefs, feed) {
         final c = context.gb;
-        final dark = Theme.of(context).brightness == Brightness.dark;
         final now = DateTime.now();
-        final shown = [
-          for (var i = 0; i < prefs.alerts.length; i++)
-            if (filter == _Filter.all || (filter == _Filter.on) == prefs.alerts[i].on) i,
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        // The banner follows the alert that's watching now, or else the first one that's on.
+        SavedAlert? lead;
+        for (final a in prefs.alerts) {
+          if (alertActiveNow(a, now)) {
+            lead = a;
+            break;
+          }
+          if (a.on) lead ??= a;
+        }
+        String? leadWhere;
+        if (lead != null && lead.pickupIndex < prefs.pickups.length) {
+          final p = prefs.pickups[lead.pickupIndex];
+          final m = feed.routeFor(prefs.line);
+          final dest = m?.destination(p.direction == 'go' ? Direction.go : Direction.back) ?? (p.direction == 'go' ? 'Nasr City' : 'October');
+          leadWhere = '${prefs.line} to $dest ${p.label}';
+        }
+        return ListView(
+          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 130),
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 18),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: const Text('Alerts', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, height: 1, letterSpacing: -1.5)),
-                    ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: const Text('Alerts', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, height: 1, letterSpacing: -1.5)),
                   ),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton.icon(
-                      onPressed: prefs.pickups.isEmpty ? null : () => _newAlert(context, prefs),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: dark ? GB.accent : GB.ink,
-                        foregroundColor: dark ? GB.ink : Colors.white,
-                        padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.add, size: 20),
-                      label: const Text('New alert', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                ),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: prefs.pickups.isEmpty ? null : () => showNewAlert(context, prefs),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.fill,
+                      foregroundColor: c.text,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+                      shape: const StadiumBorder(),
                     ),
+                    icon: const Icon(Icons.add, size: 20),
+                    label: const Text('New alert', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: 22, child: CustomPaint(painter: _NotchPainter(c.fill))),
-                  Expanded(
-                    child: ColoredBox(
-                      color: c.fill,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
+            const SizedBox(height: 14),
+            if (lead != null) ...[
+              Container(
+                height: 72,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.radius)),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 26,
+                      backgroundColor: GB.ink,
+                      child: Icon(Icons.notifications_active_outlined, color: GB.accent, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                            child: Row(
-                              children: [
-                                const Expanded(
-                                  child: Text('Your alerts', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.2)),
-                                ),
-                                _FilterButton(value: filter, onChanged: (f) => setState(() => filter = f)),
-                              ],
-                            ),
-                          ),
-                          if (prefs.pickups.isEmpty)
-                            _Note('Alerts are tied to a pickup. Set one first: on the Live map, press and hold where you wait.')
-                          else if (prefs.alerts.isEmpty)
-                            _Note('No alerts yet. Make one for your morning bus with New alert.')
-                          else if (shown.isEmpty)
-                            _Note(filter == _Filter.on ? 'No alerts are on.' : 'No alerts are off.'),
-                          for (final i in shown)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _SwipeToDelete(
-                                key: ValueKey('alert-$i-${prefs.alerts[i].hashCode}'),
-                                name: alertTitle(prefs.alerts[i], prefs),
-                                onDelete: () => prefs.removeAlert(i),
-                                child: _AlertCard(alert: prefs.alerts[i], prefs: prefs, now: now, onToggle: (v) => prefs.toggleAlert(i, v)),
-                              ),
-                            ),
-                          if (prefs.alerts.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Swipe an alert left to delete it',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 13, color: c.muted),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
                           Text(
-                            'Alerts are saved now and will ring once the iPhone or Android app is installed. A web page can\'t ring reliably in the background.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, height: 1.4, color: c.muted),
+                            alertActiveNow(lead, now) ? 'Watching now' : alertState(lead, now).replaceFirst('Next ', 'Next: '),
+                            style: num(17, color: GB.ink),
                           ),
+                          if (leadWhere != null)
+                            Text(
+                              'Watching $leadWhere',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, color: GB.onAccentMuted),
+                            ),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(height: 14),
+            ],
+            if (prefs.pickups.isEmpty)
+              _Note('Alerts are tied to a pickup. Set one first: on the Live map, press and hold where you wait.')
+            else if (prefs.alerts.isEmpty)
+              _Note('No alerts yet. Make one for your morning bus with New alert.')
+            else ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: ColoredBox(
+                  color: c.block,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < prefs.alerts.length; i++)
+                          _SwipeToDelete(
+                            key: ValueKey('alert-$i-${prefs.alerts[i].hashCode}'),
+                            name: alertTitle(prefs.alerts[i], prefs),
+                            onDelete: () => prefs.removeAlert(i),
+                            background: c.block,
+                            child: _AlertRow(
+                              alert: prefs.alerts[i],
+                              prefs: prefs,
+                              divider: i < prefs.alerts.length - 1,
+                              onToggle: (v) => prefs.toggleAlert(i, v),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Swipe an alert left to delete it.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: c.muted),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(
+              'Alerts are saved now and will ring once the iPhone or Android app is installed. A web page can\'t ring reliably in the background.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: 1.4, color: c.muted),
             ),
           ],
         );
       },
     );
   }
-
-  Future<void> _newAlert(BuildContext context, Prefs prefs) {
-    return showGbSheet(
-      context,
-      title: 'New alert',
-      builder: (_) => _NewAlertForm(prefs: prefs),
-    );
-  }
 }
+
+Future<void> showNewAlert(BuildContext context, Prefs prefs) => showGbSheet(
+  context,
+  title: 'New alert',
+  builder: (_) => _NewAlertForm(prefs: prefs),
+);
 
 class _Note extends StatelessWidget {
   const _Note(this.text);
@@ -191,64 +215,52 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// The top edge of the grey sheet: rounded corners, a small notch in the middle and a green handle.
-class _NotchPainter extends CustomPainter {
-  _NotchPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, m = w / 2;
-    final path = Path()
-      ..moveTo(0, 22)
-      ..lineTo(0, 20)
-      ..quadraticBezierTo(0, 0, 24, 0)
-      ..lineTo(m - 35, 0)
-      ..cubicTo(m - 19, 0, m - 17, 12, m, 12)
-      ..cubicTo(m + 17, 12, m + 19, 0, m + 35, 0)
-      ..lineTo(w - 24, 0)
-      ..quadraticBezierTo(w, 0, w, 20)
-      ..lineTo(w, 22)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(m - 14, 2, 28, 4), const Radius.circular(2)), Paint()..color = GB.greenText);
-  }
-
-  @override
-  bool shouldRepaint(_NotchPainter old) => old.color != color;
-}
-
-class _FilterButton extends StatelessWidget {
-  const _FilterButton({required this.value, required this.onChanged});
-  final _Filter value;
-  final ValueChanged<_Filter> onChanged;
-
-  static const _labels = {_Filter.all: 'All', _Filter.on: 'On', _Filter.off: 'Off'};
+class _AlertRow extends StatelessWidget {
+  const _AlertRow({required this.alert, required this.prefs, required this.divider, required this.onToggle});
+  final SavedAlert alert;
+  final Prefs prefs;
+  final bool divider;
+  final ValueChanged<bool> onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.gb;
-    return PopupMenuButton<_Filter>(
-      tooltip: 'Show alerts',
-      initialValue: value,
-      onSelected: onChanged,
-      position: PopupMenuPosition.under,
-      itemBuilder: (_) => [for (final f in _Filter.values) PopupMenuItem(value: f, child: Text(_labels[f]!))],
+    final title = alertTitle(alert, prefs);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Container(
-        height: 38,
-        padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(GB.pill),
-          border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? GB.inkLine : const Color(0xFFB9BDB3), width: 1.5),
+          border: divider ? const Border(bottom: BorderSide(color: Color(0xFF2B2F29))) : null,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              _labels[value]!,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.text),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(color: GB.inkInner, shape: BoxShape.circle),
+              child: Icon(alert.kind == 'zone' ? Icons.radar : Icons.schedule, size: 20, color: alert.on ? GB.accent : GB.mutedOnInk),
             ),
-            Icon(Icons.keyboard_arrow_down, size: 18, color: c.text),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: alert.on ? Colors.white : const Color(0xFF9CA196)),
+                  ),
+                  Text(
+                    alertRowDetail(alert),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: num(13, weight: FontWeight.w400, color: GB.mutedOnInk),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            GbToggle(value: alert.on, label: title, onChanged: onToggle, dense: true, onDark: true),
           ],
         ),
       ),
@@ -256,73 +268,11 @@ class _FilterButton extends StatelessWidget {
   }
 }
 
-class _AlertCard extends StatelessWidget {
-  const _AlertCard({required this.alert, required this.prefs, required this.now, required this.onToggle});
-  final SavedAlert alert;
-  final Prefs prefs;
-  final DateTime now;
-  final ValueChanged<bool> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.gb;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final card = dark ? c.blockInner : Colors.white;
-    final iconBg = dark ? const Color(0xFF333731) : (alert.on ? GB.grey : const Color(0xFFF6F7F4));
-    final title = alertTitle(alert, prefs);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 14, 14, 14),
-      decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(9)),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(alert.kind == 'zone' ? Icons.radar : Icons.schedule, size: 22, color: alert.on ? c.text : c.muted),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: alert.on ? c.text : c.muted),
-                ),
-                Text(
-                  alertSchedule(alert),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: num(13, weight: FontWeight.w400, color: c.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GbToggle(value: alert.on, label: title, onChanged: onToggle, dense: true),
-              const SizedBox(height: 4),
-              ApproxText(
-                alertState(alert, now),
-                style: num(12, weight: FontWeight.w400, color: c.muted),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Swipe left to reveal a red Delete button; a long swipe deletes at once.
 class _SwipeToDelete extends StatefulWidget {
-  const _SwipeToDelete({super.key, required this.name, required this.onDelete, required this.child});
+  const _SwipeToDelete({super.key, required this.name, required this.onDelete, required this.child, required this.background});
   final String name;
+  final Color background;
   final VoidCallback onDelete;
   final Widget child;
 
@@ -331,7 +281,7 @@ class _SwipeToDelete extends StatefulWidget {
 }
 
 class _SwipeToDeleteState extends State<_SwipeToDelete> with SingleTickerProviderStateMixin {
-  static const _open = 92.0;
+  static const _open = 88.0;
   late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), upperBound: 3);
 
   @override

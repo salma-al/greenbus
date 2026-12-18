@@ -6,6 +6,7 @@ import 'alerts.dart';
 import 'feed.dart';
 import 'geo.dart';
 import 'live_map.dart';
+import 'my_trips.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
@@ -36,92 +37,164 @@ class HomeScreen extends StatelessWidget {
         final etas = (model != null && pickup != null) ? model.etasTo(pickup.point, direction, feed.buses) : <Eta>[];
         final finish = rideHomeFinish(prefs);
 
-        return ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 120),
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      prefs.name.isEmpty ? greeting(DateTime.now()) : '${greeting(DateTime.now())},\n${prefs.name}',
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w400, height: 1.05, letterSpacing: -1),
-                    ),
+        void openTrips() => MyTripsScreen.open(
+          context,
+          onOpenMap: () {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+            onOpenTab(1);
+          },
+        );
+        final onAlerts = prefs.alerts.where((a) => a.on).toList();
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 14),
+              sliver: SliverList.list(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            prefs.name.isEmpty ? greeting(DateTime.now()) : '${greeting(DateTime.now())},\n${prefs.name}',
+                            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w400, height: 1.05, letterSpacing: -1),
+                          ),
+                        ),
+                      ),
+                      SquareButton(icon: Icons.notifications_none, label: 'Alerts', onTap: () => onOpenTab(2)),
+                      const SizedBox(width: 8),
+                      Semantics(
+                        button: true,
+                        label: 'Settings',
+                        child: GestureDetector(
+                          onTap: () => onOpenTab(3),
+                          child: CircleAvatar(
+                            radius: 24,
+                            backgroundColor: GB.accent,
+                            child: prefs.name.isEmpty
+                                ? const Icon(Icons.person_outline, color: GB.ink)
+                                : Text(
+                                    prefs.name.characters.first.toUpperCase(),
+                                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                SquareButton(icon: Icons.notifications_none, label: 'Alerts', onTap: () => onOpenTab(2)),
-                const SizedBox(width: 8),
-                Semantics(
-                  button: true,
-                  label: 'Settings',
-                  child: GestureDetector(
-                    onTap: () => onOpenTab(3),
-                    child: CircleAvatar(
-                      radius: 24,
-                      backgroundColor: GB.accent,
-                      child: prefs.name.isEmpty
-                          ? const Icon(Icons.person_outline, color: GB.ink)
-                          : Text(
-                              prefs.name.characters.first.toUpperCase(),
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
+                  const SizedBox(height: 12),
+                  _LinePill(
+                    line: prefs.line,
+                    destination: model?.destination(direction) ?? (direction == Direction.go ? 'Nasr City' : 'October'),
+                    pickup: pickup?.label,
+                    onTap: openTrips,
+                  ),
+                  const SizedBox(height: 12),
+                  _MiniMap(model: model, feed: feed, pickup: pickup?.point, direction: direction, onOpen: () => onOpenTab(1)),
+                  const SizedBox(height: 12),
+                  _NextBusCard(
+                    etas: etas,
+                    model: model,
+                    pickupSet: pickup != null,
+                    direction: direction,
+                    freshness: feed.freshness,
+                    walkMinutes: prefs.walkMinutes,
+                    onTap: () => onOpenTab(1),
+                  ),
+                ],
+              ),
+            ),
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: NotchedSheet(
+                color: c.fill,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: const Text('Today', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+                              ),
                             ),
-                    ),
+                            OutlinePill(label: 'All alerts', onTap: () => onOpenTab(2)),
+                          ],
+                        ),
+                      ),
+                      if (prefs.rideHomeOn)
+                        _TodayCard(
+                          icon: Icons.home_outlined,
+                          title: 'Ride home',
+                          sub: 'Best bus after work',
+                          trailing: ApproxText(finish == null ? 'Set' : '≈${clock(finish)}', style: num(19)),
+                          trailingSub: '${workdayLabel(prefs.workdayMinutes)} day',
+                          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
+                        )
+                      else
+                        _EmptyCard(
+                          icon: Icons.home_outlined,
+                          title: 'Ride home',
+                          sub: 'Optional. Get the best bus home after your work day.',
+                          action: 'Set up',
+                          onTap: () {
+                            prefs.setRideHome(true);
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen()));
+                          },
+                        ),
+                      for (final a in onAlerts.take(3)) ...[
+                        const SizedBox(height: 10),
+                        _TodayCard(
+                          icon: a.kind == 'zone' ? Icons.radar : Icons.schedule,
+                          title: alertTitle(a, prefs),
+                          sub: 'Alert, ${a.kind == 'zone' ? '${a.value} m zone' : daysLabel(a.days)}',
+                          trailing: alertActiveNow(a, now)
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).brightness == Brightness.dark ? GB.accent : GB.greenText,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text('Watching', style: num(14, color: c.text)),
+                                  ],
+                                )
+                              : Text(a.on ? hhmm(a.from) : 'Off', style: num(19)),
+                          trailingSub: alertActiveNow(a, now) ? 'until ${hhmm(a.to)}' : nextWhen(a, now),
+                          onTap: () => onOpenTab(2),
+                        ),
+                      ],
+                      if (onAlerts.isEmpty) ...[
+                        const SizedBox(height: 10),
+                        _EmptyCard(
+                          icon: Icons.notifications_none,
+                          title: prefs.alerts.isEmpty ? 'No alerts yet' : 'No alerts on',
+                          sub: prefs.alerts.isEmpty ? 'Get told when your bus is close.' : 'Turn one on in Alerts.',
+                          action: prefs.alerts.isEmpty ? 'Add' : 'Open',
+                          onTap: () {
+                            onOpenTab(2);
+                            if (prefs.alerts.isEmpty && prefs.pickups.isNotEmpty) showNewAlert(context, prefs);
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    pickup == null ? 'No pickup yet' : 'Your usual pickup: ${pickup.label}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                InfoButton(label: 'How pickups work', onTap: () => PickupGuide.show(context)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            _MiniMap(model: model, feed: feed, pickup: pickup?.point, direction: direction, onOpen: () => onOpenTab(1)),
-            const SizedBox(height: 14),
-            _NextBusCard(
-              etas: etas,
-              model: model,
-              pickupSet: pickup != null,
-              direction: direction,
-              freshness: feed.freshness,
-              walkMinutes: prefs.walkMinutes,
-              onTap: () => onOpenTab(1),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _Tile(
-                    small: 'Bus after that',
-                    big: etas.length > 1 ? '≈${etas[1].minutes} min' : '–',
-                    background: c.fill,
-                    bigColor: c.text,
-                    smallColor: c.muted,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _Tile(
-                    small: 'Ride home',
-                    big: finish == null ? 'Set' : '≈${clock(finish)}',
-                    background: c.block,
-                    bigColor: GB.accent,
-                    smallColor: GB.mutedOnInk,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
-                  ),
-                ),
-              ],
-            ),
-            if (prefs.alerts.any((a) => a.on)) ...[const SizedBox(height: 8), _ActiveAlerts(prefs: prefs, now: now, onOpen: () => onOpenTab(2))],
           ],
         );
       },
@@ -129,82 +202,235 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _ActiveAlerts extends StatelessWidget {
-  const _ActiveAlerts({required this.prefs, required this.now, required this.onOpen});
-  final Prefs prefs;
-  final DateTime now;
-  final VoidCallback onOpen;
+/// "next", "tomorrow" or a weekday name: when a switched-on alert starts again.
+String nextWhen(SavedAlert a, DateTime now) {
+  final s = alertState(a, now);
+  if (s.startsWith('Next tomorrow')) return 'tomorrow';
+  final parts = s.split(' ');
+  if (parts.length == 3) return parts[1]; // "Next Sun 7:00"
+  return 'next';
+}
+
+/// The line and trip under the greeting. Opens My trips to change them.
+class _LinePill extends StatelessWidget {
+  const _LinePill({required this.line, required this.destination, required this.pickup, required this.onTap});
+  final String line;
+  final String destination;
+  final String? pickup;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.gb;
-    final on = prefs.alerts.where((a) => a.on).toList();
-    return Material(
-      color: c.fill,
-      borderRadius: BorderRadius.circular(GB.radius),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(GB.radius),
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text('Active alerts', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+    final setUp = pickup != null;
+    return Semantics(
+      button: true,
+      label: setUp ? 'Your trip: $line to $destination from $pickup. Change in My trips' : 'Pick your line and pickup',
+      excludeSemantics: true,
+      child: Material(
+        color: c.fill,
+        borderRadius: BorderRadius.circular(GB.pill),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(GB.pill),
+          onTap: onTap,
+          child: SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: setUp ? c.block : GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
+                  child: Text(
+                    line,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: setUp ? GB.accent : GB.ink),
                   ),
-                  Icon(Icons.chevron_right, color: c.muted),
-                ],
-              ),
-              for (final a in on.take(3))
-                SizedBox(
-                  height: 52,
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: c.block,
-                        child: Icon(a.kind == 'zone' ? Icons.radar : Icons.schedule, size: 18, color: GB.accent),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: setUp
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: 'To $destination',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              TextSpan(
+                                text: ' · from $pickup',
+                                style: TextStyle(color: c.muted),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14),
+                        )
+                      : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              alertTitle(a, prefs),
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                            ),
-                            Text(
-                              alertSchedule(a),
+                            const Text(
+                              'Pick your line and pickup',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: num(13, weight: FontWeight.w400, color: c.muted),
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'So times count to where you wait',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: c.muted),
                             ),
                           ],
                         ),
-                      ),
-                      if (alertActiveNow(a, now)) ...[
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        alertState(a, now),
-                        style: num(13, weight: FontWeight.w500, color: c.text),
-                      ),
-                    ],
-                  ),
                 ),
+                if (setUp) Text('Change', style: TextStyle(fontSize: 13, color: c.muted)),
+                Icon(Icons.chevron_right, size: 18, color: c.muted),
+                const SizedBox(width: 10),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayCard extends StatelessWidget {
+  const _TodayCard({required this.icon, required this.title, required this.sub, required this.trailing, required this.trailingSub, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String sub;
+  final Widget trailing;
+  final String trailingSub;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: dark ? c.blockInner : Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: SizedBox(
+          height: 76,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: dark ? const Color(0xFF333731) : GB.grey, shape: BoxShape.circle),
+                child: Icon(icon, size: 22, color: c.text),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  trailing,
+                  Text(trailingSub, style: TextStyle(fontSize: 12, color: c.muted)),
+                ],
+              ),
+              const SizedBox(width: 16),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A dashed card for something optional that isn't set up yet.
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({required this.icon, required this.title, required this.sub, required this.action, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String sub;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return CustomPaint(
+      painter: DashedBorderPainter(color: dark ? GB.inkLine : const Color(0xFFC4C8BE), radius: 10),
+      child: SizedBox(
+        height: 76,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
+              child: Icon(icon, size: 22, color: c.text),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    sub,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, height: 1.3, color: c.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 38,
+              child: FilledButton(
+                onPressed: onTap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: dark ? GB.accent : GB.ink,
+                  foregroundColor: dark ? GB.ink : Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(action, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
         ),
       ),
     );
@@ -315,9 +541,9 @@ class _NextBusCard extends StatelessWidget {
       final leave = eta.minutes - walkMinutes;
       title = 'Next bus in ≈${eta.minutes} min';
       if (leave > 0) {
-        sub = 'Leave in $leave min to catch it · ±${eta.spread} min';
+        sub = 'Leave in $leave min ($walkMinutes min walk)';
       } else if (leave == 0) {
-        sub = 'Leave now to catch it · ±${eta.spread} min';
+        sub = 'Leave now ($walkMinutes min walk)';
       } else if (etas.length > 1) {
         sub = 'Too close to catch. Next in ≈${etas[1].minutes} min';
       } else {
@@ -362,48 +588,6 @@ class _NextBusCard extends StatelessWidget {
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({required this.big, required this.small, required this.background, required this.bigColor, required this.smallColor, this.onTap});
-  final String big;
-  final String small;
-  final Color background;
-  final Color bigColor;
-  final Color smallColor;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(GB.radius),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(GB.radius),
-        onTap: onTap,
-        child: Container(
-          height: 80,
-          padding: const EdgeInsets.fromLTRB(24, 0, 16, 0),
-          alignment: Alignment.centerLeft,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(small, style: TextStyle(fontSize: 13, color: smallColor)),
-                  ),
-                  if (onTap != null) Icon(Icons.arrow_forward, size: 16, color: smallColor),
-                ],
-              ),
-              ApproxText(big, style: num(26, color: bigColor, height: 1.1)),
-            ],
           ),
         ),
       ),

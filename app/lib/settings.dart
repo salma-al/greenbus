@@ -97,12 +97,6 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const _Section('How pickups work'),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.radius)),
-              child: const PickupGuideSteps(),
-            ),
           ],
         );
       },
