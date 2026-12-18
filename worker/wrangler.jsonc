@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "greenbus",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // Log bus positions once a minute (the code skips runs outside service hours).
+  "triggers": { "crons": ["* * * * *"] },
+
+  "durable_objects": {
+    "bindings": [{ "name": "UPSTREAM", "class_name": "Upstream" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Upstream"] }],
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "greenbus",
+      // Replace with the id printed by `npx wrangler d1 create greenbus`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "vars": {
+    "UPSTREAM_BASE": "https://greens.sevenstars-travel.com/",
+    // Points to ask "nearest bus" for. Tahrir station is on G1.
+    // TODO: add a point on G2 once we know where its route runs.
+    "QUERY_POINTS": "[{\"lat\":30.044408,\"lng\":31.2361675}]",
+    "USER_AGENT": "GreenBusCompanion/0.1 (personal rider app; one cached caller, max 1 req/5s)",
+    "SERVICE_START": "05:00",
+    "SERVICE_END": "23:30"
+  }
+}

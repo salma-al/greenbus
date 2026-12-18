@@ -1,0 +1,118 @@
+// GreenBus backend: the only thing that talks to the official Green Bus API.
+//
+//   GET /v1/routes  route lines and stations (changes rarely, cached 1 h)
+//   GET /v1/live    current buses (fresh at most every 5 s, shared by every phone)
+//   GET /health     upstream status
+//
+// A cron trigger runs once a minute and logs bus positions to D1 during service hours.
+
+import { busesOf, toRoute, type Bus, type Snapshot } from "./greenbus";
+import { inServiceHours } from "./serviceHours";
+import { MIN_INTERVAL_MS } from "./config";
+
+export { Upstream } from "./upstream";
+
+const CORS = { "Access-Control-Allow-Origin": "*" };
+
+/** Asks the single Upstream Durable Object for data no older than `maxAgeMs`. */
+async function snapshot(env: Env, maxAgeMs: number): Promise<Snapshot> {
+  const stub = env.UPSTREAM.get(env.UPSTREAM.idFromName("singleton"));
+  // The RPC stub can't type `unknown[]` fields, so restate the real return type.
+  return (await stub.getSnapshot(maxAgeMs)) as unknown as Snapshot;
+}
+
+function json(body: unknown, maxAgeSec: number, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${maxAgeSec}`,
+    },
+  });
+}
+
+export function liveBody(snap: Snapshot, now = Date.now()) {
+  return {
+    fetchedAt: new Date(snap.fetchedAt).toISOString(),
+    ageSec: Math.round((now - snap.fetchedAt) / 1000),
+    stale: snap.stale,
+    buses: busesOf(snap.trips).map(({ raw: _raw, ...bus }) => bus),
+  };
+}
+
+/** Serves from this data centre's cache when possible, so most requests never reach the Durable Object. */
+async function cached(request: Request, ctx: ExecutionContext, make: () => Promise<Response>): Promise<Response> {
+  const cache = caches.default;
+  const key = new Request(new URL(request.url).toString(), { method: "GET" });
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const res = await make();
+  if (res.ok) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
+export async function logPositions(db: D1Database, snap: Snapshot | null, error: string | null, now: number): Promise<number> {
+  const buses: Bus[] = snap && !snap.stale ? busesOf(snap.trips) : [];
+  const statements = buses.map((b) =>
+    db
+      .prepare(
+        `INSERT INTO positions (observed_at, reported_at, route_id, line, bus_key, lat, lng, heading, speed_kmh, raw)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(snap!.fetchedAt, b.reportedAt, b.routeId, b.line, b.key, b.lat, b.lng, b.heading, b.speedKmh, JSON.stringify(b.raw)),
+  );
+  statements.push(
+    db
+      .prepare(`INSERT OR REPLACE INTO fetch_log (observed_at, ok, stale, bus_count, error) VALUES (?, ?, ?, ?, ?)`)
+      .bind(now, snap ? 1 : 0, snap?.stale ? 1 : 0, buses.length, error),
+  );
+  await db.batch(statements);
+  return buses.length;
+}
+
+export default {
+  async fetch(request, env, ctx): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { headers: { ...CORS, "Access-Control-Allow-Methods": "GET" } });
+    if (request.method !== "GET") return json({ error: "method not allowed" }, 0, 405);
+
+    try {
+      switch (url.pathname) {
+        case "/v1/live":
+          return await cached(request, ctx, async () => {
+            const snap = await snapshot(env, MIN_INTERVAL_MS);
+            return json(liveBody(snap), MIN_INTERVAL_MS / 1000);
+          });
+        case "/v1/routes":
+          return await cached(request, ctx, async () => {
+            // Route data barely changes, so accept a snapshot up to 1 h old.
+            const snap = await snapshot(env, 60 * 60_000);
+            return json({ routes: snap.trips.map(toRoute) }, 3600);
+          });
+        case "/health": {
+          const snap = await snapshot(env, 60_000);
+          return json({ ok: !snap.stale, fetchedAt: new Date(snap.fetchedAt).toISOString() }, 0);
+        }
+        default:
+          return json({ error: "not found" }, 60, 404);
+      }
+    } catch (err) {
+      return json({ error: "upstream unavailable", detail: String(err) }, 0, 503);
+    }
+  },
+
+  async scheduled(controller, env, ctx): Promise<void> {
+    if (!inServiceHours(new Date(controller.scheduledTime), env.SERVICE_START, env.SERVICE_END)) return;
+    const now = Date.now();
+    let snap: Snapshot | null = null;
+    let error: string | null = null;
+    try {
+      // Reuse whatever the live map fetched in the last 30 s instead of calling again.
+      snap = await snapshot(env, 30_000);
+    } catch (err) {
+      error = String(err);
+    }
+    ctx.waitUntil(logPositions(env.DB, snap, error, now));
+  },
+} satisfies ExportedHandler<Env>;
