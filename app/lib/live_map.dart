@@ -387,8 +387,6 @@ class _DirectionSheet extends StatelessWidget {
               children: [
                 Text('Next at your pickup', style: muted),
                 ApproxText('≈${next.minutes} min', style: num(40, color: Colors.white, height: 1)),
-                const SizedBox(height: 4),
-                Text('could be ${next.spread} min earlier or later', style: muted.copyWith(fontSize: 13)),
               ],
             ),
           ),
@@ -396,8 +394,8 @@ class _DirectionSheet extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('$speed km/h', style: num(17, color: Colors.white)),
-                Text('bus speed now', style: muted.copyWith(fontSize: 12)),
+                Text('$speed km/h', style: num(20, color: Colors.white)),
+                Text('bus speed now', style: muted.copyWith(fontSize: 13)),
               ],
             ),
         ],
@@ -411,8 +409,8 @@ class _DirectionSheet extends StatelessWidget {
           children: [
             if (passed != null) _Stop(name: stationLabel(passed.$1), trailing: 'passed', state: _StopState.passed, above: _Line.none, below: _Line.solid),
             _Stop(
-              name: near == null || near == passed?.$1 || ahead.any((l) => l.$1 == near) ? 'Bus now' : 'Bus now, near ${stationLabel(near)}',
-              trailing: speed == null ? '' : '$speed km/h',
+              name: near != null && near != passed?.$1 && !ahead.any((l) => l.$1 == near) ? 'Near ${stationLabel(near)}' : 'On the way',
+              trailing: 'now',
               state: _StopState.bus,
               above: passed != null ? _Line.solid : _Line.none,
               below: _Line.dashed,
@@ -486,7 +484,7 @@ enum _StopState { passed, bus, more, next, pickup }
 
 enum _Line { none, solid, dashed }
 
-/// One row of the stops timeline: solid accent line behind the bus, dashed line ahead of it.
+/// One row of the stops timeline: a thin solid accent line behind the bus, dotted ahead of it.
 class _Stop extends StatelessWidget {
   const _Stop({required this.name, required this.trailing, required this.state, required this.above, required this.below});
   final String name;
@@ -500,44 +498,48 @@ class _Stop extends StatelessWidget {
     final block = context.gb.block;
     final dot = switch (state) {
       _StopState.passed => Container(
-        width: 12,
-        height: 12,
+        width: 8,
+        height: 8,
         decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
       ),
       _StopState.bus => Container(
-        width: 24,
-        height: 24,
-        decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
-        child: const Icon(Icons.navigation, size: 14, color: GB.ink),
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          color: GB.accent,
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: GB.accent.withValues(alpha: 0.2), spreadRadius: 4)],
+        ),
       ),
-      _StopState.more => const SizedBox(width: 12, height: 12),
+      _StopState.more => const SizedBox(width: 8, height: 8),
       _StopState.next => Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(
+          color: block,
+          shape: BoxShape.circle,
+          border: Border.all(color: GB.mutedOnInk, width: 1.5),
+        ),
+      ),
+      _StopState.pickup => Container(
         width: 12,
         height: 12,
         decoration: BoxDecoration(
           color: block,
           shape: BoxShape.circle,
-          border: Border.all(color: GB.mutedOnInk, width: 2),
-        ),
-      ),
-      _StopState.pickup => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          color: block,
-          shape: BoxShape.circle,
-          border: Border.all(color: GB.accent, width: 4),
+          border: Border.all(color: Colors.white, width: 2.5),
         ),
       ),
     };
     final strong = state == _StopState.bus || state == _StopState.pickup;
+    final dim = state == _StopState.passed || state == _StopState.more;
     return SizedBox(
-      height: 36,
+      height: 30,
       child: Row(
         children: [
           SizedBox(
-            width: 24,
-            height: 36,
+            width: 16,
+            height: 30,
             child: CustomPaint(
               painter: _TimelinePainter(above, below),
               child: Center(child: dot),
@@ -545,19 +547,33 @@ class _Stop extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              name,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
-                color: state == _StopState.passed || state == _StopState.more ? GB.mutedOnInk : Colors.white,
-              ),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    name,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: dim ? GB.mutedOnInk : Colors.white),
+                  ),
+                ),
+                if (state == _StopState.bus) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(6)),
+                    child: const Text(
+                      'BUS',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GB.ink),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
+          const SizedBox(width: 8),
           ApproxText(
             trailing,
-            style: num(14, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.pickup ? Colors.white : GB.mutedOnInk),
+            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.pickup ? Colors.white : GB.mutedOnInk),
           ),
         ],
       ),
@@ -573,12 +589,12 @@ class _TimelinePainter extends CustomPainter {
   void _segment(Canvas canvas, double x, double y0, double y1, _Line kind) {
     if (kind == _Line.none) return;
     if (kind == _Line.solid) {
-      canvas.drawRect(Rect.fromLTRB(x - 2, y0, x + 2, y1), Paint()..color = GB.accent);
+      canvas.drawRect(Rect.fromLTRB(x - 1, y0, x + 1, y1), Paint()..color = GB.accent);
       return;
     }
     final paint = Paint()..color = GB.inkLine;
-    for (var y = y0; y < y1; y += 8) {
-      canvas.drawRect(Rect.fromLTRB(x - 2, y, x + 2, (y + 4).clamp(y0, y1)), paint);
+    for (var y = y0; y < y1; y += 6) {
+      canvas.drawRect(Rect.fromLTRB(x - 1, y, x + 1, (y + 3).clamp(y0, y1)), paint);
     }
   }
 
@@ -630,17 +646,7 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
                         pickup == null ? 'Set a pickup to see when it reaches you' : 'This bus has passed your pickup or goes the other way',
                         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: GB.ink),
                       )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: ApproxText('At your pickup in ≈${eta.minutes} min', style: num(21, color: GB.ink)),
-                          ),
-                          Text(
-                            '±${eta.spread} min',
-                            style: num(15, weight: FontWeight.w500, color: GB.onAccentMuted),
-                          ),
-                        ],
-                      ),
+                    : ApproxText('At your pickup in ≈${eta.minutes} min', style: num(21, color: GB.ink)),
               ),
               const SizedBox(height: 14),
               Text('Alerts and "Follow on Lock Screen" will work in the iPhone app.', style: TextStyle(fontSize: 13, color: context.gb.muted)),

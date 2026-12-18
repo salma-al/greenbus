@@ -249,64 +249,98 @@ class _LockPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final appDark = Theme.of(context).brightness == Brightness.dark;
     final dark = prefs.lockStyle == 'dark' || (prefs.lockStyle == 'match' && appDark);
-    final bg = dark ? GB.ink : Colors.white;
+    final card = dark ? GB.ink.withValues(alpha: 0.78) : Colors.white.withValues(alpha: 0.82);
     final fg = dark ? Colors.white : GB.ink;
     final muted = dark ? GB.mutedOnInk : GB.muted;
     final items = prefs.lockItems;
+    const done = 6, total = 8; // sample: 6 of 8 landmarks passed
     return Semantics(
       label: 'Lock Screen preview',
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(GB.radius),
-          border: Border.all(color: context.gb.fill, width: 2),
+          borderRadius: BorderRadius.circular(8),
+          // a stand-in wallpaper, so the card is shown the way it sits on a phone
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2F4A3B), Color(0xFF6E8F76), Color(0xFFC3D3B9)],
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${prefs.line} to Nasr City',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: fg),
-                  ),
-                ),
-                if (items['updated'] == true)
-                  Text(
-                    'Live, 3 s',
-                    style: num(13, weight: FontWeight.w500, color: muted),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text.rich(
-              TextSpan(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(18)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  ...approxSpans('≈4 min', num(28, color: dark ? GB.accent : fg)),
-                  if (items['where'] == true)
-                    TextSpan(
-                      text: '  at Kasr El Aini',
-                      style: TextStyle(fontSize: 15, color: muted),
+                  Expanded(
+                    child: Text(
+                      '${prefs.line} to Nasr City',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg),
                     ),
-                  if (items['speed'] == true)
-                    TextSpan(
-                      text: ' · 31 km/h',
-                      style: num(15, weight: FontWeight.w400, color: muted),
+                  ),
+                  if (items['updated'] == true) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
                     ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Live, 3 s',
+                      style: num(13, weight: FontWeight.w400, color: muted),
+                    ),
+                  ],
                 ],
               ),
-            ),
-            if (items['stopsLeft'] == true) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(GB.pill),
-                child: LinearProgressIndicator(value: 0.7, minHeight: 6, color: GB.accent, backgroundColor: dark ? GB.inkInner : GB.grey),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text.rich(TextSpan(children: approxSpans('≈4 min', num(36, color: fg)))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      [if (items['where'] == true) 'at Kasr El Aini', if (items['speed'] == true) '31 km/h'].join(' · '),
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: num(14, weight: FontWeight.w400, color: muted),
+                    ),
+                  ),
+                ],
               ),
+              if (items['stopsLeft'] == true) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (var i = 0; i < total; i++) ...[
+                      Expanded(
+                        child: Container(
+                          height: 8,
+                          decoration: BoxDecoration(color: i < done ? fg : (dark ? GB.inkLine : GB.grey), borderRadius: BorderRadius.circular(4)),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: GB.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: GB.ink, width: 3),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

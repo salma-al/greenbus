@@ -149,11 +149,11 @@ class AlertsScreen extends StatelessWidget {
               _Note('No alerts yet. Make one for your morning bus with New alert.')
             else ...[
               ClipRRect(
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(8),
                 child: ColoredBox(
-                  color: c.block,
+                  color: c.fill,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
                         for (var i = 0; i < prefs.alerts.length; i++)
@@ -161,7 +161,7 @@ class AlertsScreen extends StatelessWidget {
                             key: ValueKey('alert-$i-${prefs.alerts[i].hashCode}'),
                             name: alertTitle(prefs.alerts[i], prefs),
                             onDelete: () => prefs.removeAlert(i),
-                            background: c.block,
+                            background: c.fill,
                             child: _AlertRow(
                               alert: prefs.alerts[i],
                               prefs: prefs,
@@ -224,21 +224,23 @@ class _AlertRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final title = alertTitle(alert, prefs);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
-          border: divider ? const Border(bottom: BorderSide(color: Color(0xFF2B2F29))) : null,
+          border: divider ? Border(bottom: BorderSide(color: dark ? GB.inkLine : const Color(0xFFDFE1DB))) : null,
         ),
         child: Row(
           children: [
             Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(color: GB.inkInner, shape: BoxShape.circle),
-              child: Icon(alert.kind == 'zone' ? Icons.radar : Icons.schedule, size: 20, color: alert.on ? GB.accent : GB.mutedOnInk),
+              decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
+              child: Icon(alert.kind == 'zone' ? Icons.radar : Icons.schedule, size: 20, color: alert.on ? c.text : c.muted),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -248,19 +250,19 @@ class _AlertRow extends StatelessWidget {
                   Text(
                     title,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: alert.on ? Colors.white : const Color(0xFF9CA196)),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: alert.on ? c.text : c.muted),
                   ),
                   Text(
                     alertRowDetail(alert),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: num(13, weight: FontWeight.w400, color: GB.mutedOnInk),
+                    style: num(13, weight: FontWeight.w400, color: c.muted),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            GbToggle(value: alert.on, label: title, onChanged: onToggle, dense: true, onDark: true),
+            GbToggle(value: alert.on, label: title, onChanged: onToggle, dense: true),
           ],
         ),
       ),

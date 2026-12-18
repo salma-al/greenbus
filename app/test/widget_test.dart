@@ -121,8 +121,7 @@ void main() {
     await pumpApp(tester, await prefsWith(), []);
     expect(find.text('Set your pickup'), findsOneWidget);
     expect(find.text('Pick your line and pickup'), findsOneWidget);
-    expect(find.text('Ride home'), findsOneWidget); // optional: offered, not set up
-    expect(find.text('Set up'), findsOneWidget);
+    expect(find.text('Set up', skipOffstage: false), findsOneWidget); // Ride home is optional
   });
 
   testWidgets('Home shows the next bus with ≈ and polls every 5 s', (tester) async {
@@ -141,11 +140,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(approx('≈4 min'), findsNWidgets(2)); // the big countdown and the pickup row
-    expect(find.text('could be 1 min earlier or later'), findsOneWidget);
-    expect(find.text('30 km/h'), findsWidgets); // top right and on the bus row
+    expect(find.text('30 km/h'), findsOneWidget);
+    expect(find.text('BUS'), findsOneWidget);
+    expect(find.textContaining('earlier or later'), findsNothing); // no made-up range
     expect(find.text('bus speed now'), findsOneWidget);
     expect(find.text('Your pickup, near Tahrir'), findsOneWidget);
-    expect(find.textContaining('Bus now'), findsOneWidget);
     expect(find.text('G1 to Nasr City'), findsOneWidget);
     expect(find.text('G1 to October'), findsOneWidget);
   });
@@ -191,7 +190,7 @@ void main() {
     final prefs = await prefsWith(pickup: true);
     prefs.addAlert(SavedAlert(kind: 'time', pickupIndex: 0, value: 10, days: [1, 2, 3, 4, 5, 6, 7], from: 0, to: 1439));
     await pumpApp(tester, prefs, []);
-    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Active alerts'), findsOneWidget);
     expect(find.text('10 min before Tahrir'), findsWidgets);
     expect(find.text('Watching'), findsOneWidget);
   });

@@ -37,178 +37,105 @@ class HomeScreen extends StatelessWidget {
         final etas = (model != null && pickup != null) ? model.etasTo(pickup.point, direction, feed.buses) : <Eta>[];
         final finish = rideHomeFinish(prefs);
 
-        void openTrips() => MyTripsScreen.open(
-          context,
-          onOpenMap: () {
-            Navigator.of(context).popUntil((r) => r.isFirst);
-            onOpenTab(1);
-          },
-        );
-        final onAlerts = prefs.alerts.where((a) => a.on).toList();
-
-        return CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 14),
-              sliver: SliverList.list(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            prefs.name.isEmpty ? greeting(DateTime.now()) : '${greeting(DateTime.now())},\n${prefs.name}',
-                            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w400, height: 1.05, letterSpacing: -1),
-                          ),
-                        ),
-                      ),
-                      SquareButton(icon: Icons.notifications_none, label: 'Alerts', onTap: () => onOpenTab(2)),
-                      const SizedBox(width: 8),
-                      Semantics(
-                        button: true,
-                        label: 'Settings',
-                        child: GestureDetector(
-                          onTap: () => onOpenTab(3),
-                          child: CircleAvatar(
-                            radius: 24,
-                            backgroundColor: GB.accent,
-                            child: prefs.name.isEmpty
-                                ? const Icon(Icons.person_outline, color: GB.ink)
-                                : Text(
-                                    prefs.name.characters.first.toUpperCase(),
-                                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ],
+        return ListView(
+          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 120),
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      prefs.name.isEmpty ? greeting(DateTime.now()) : '${greeting(DateTime.now())},\n${prefs.name}',
+                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w400, height: 1.05, letterSpacing: -1),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _LinePill(
-                    line: prefs.line,
-                    destination: model?.destination(direction) ?? (direction == Direction.go ? 'Nasr City' : 'October'),
-                    pickup: pickup?.label,
-                    onTap: openTrips,
+                ),
+                SquareButton(icon: Icons.notifications_none, label: 'Alerts', onTap: () => onOpenTab(2)),
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  label: 'Settings',
+                  child: GestureDetector(
+                    onTap: () => onOpenTab(3),
+                    child: CircleAvatar(
+                      radius: 24,
+                      backgroundColor: GB.accent,
+                      child: prefs.name.isEmpty
+                          ? const Icon(Icons.person_outline, color: GB.ink)
+                          : Text(
+                              prefs.name.characters.first.toUpperCase(),
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
+                            ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _MiniMap(model: model, feed: feed, pickup: pickup?.point, direction: direction, onOpen: () => onOpenTab(1)),
-                  const SizedBox(height: 12),
-                  _NextBusCard(
-                    etas: etas,
-                    model: model,
-                    pickupSet: pickup != null,
-                    direction: direction,
-                    freshness: feed.freshness,
-                    walkMinutes: prefs.walkMinutes,
-                    onTap: () => onOpenTab(1),
-                  ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _LinePill(
+              line: prefs.line,
+              destination: model?.destination(direction) ?? (direction == Direction.go ? 'Nasr City' : 'October'),
+              pickup: pickup?.label,
+              onTap: () => MyTripsScreen.open(
+                context,
+                onOpenMap: () {
+                  Navigator.of(context).popUntil((r) => r.isFirst);
+                  onOpenTab(1);
+                },
               ),
             ),
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: NotchedSheet(
-                color: c.fill,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: const Text('Today', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-                              ),
-                            ),
-                            OutlinePill(label: 'All alerts', onTap: () => onOpenTab(2)),
-                          ],
-                        ),
-                      ),
-                      if (prefs.rideHomeOn)
-                        _TodayCard(
-                          icon: Icons.home_outlined,
-                          title: 'Ride home',
-                          sub: 'Best bus after work',
-                          trailing: ApproxText(finish == null ? 'Set' : '≈${clock(finish)}', style: num(19)),
-                          trailingSub: '${workdayLabel(prefs.workdayMinutes)} day',
+            const SizedBox(height: 12),
+            _MiniMap(model: model, feed: feed, pickup: pickup?.point, direction: direction, onOpen: () => onOpenTab(1)),
+            const SizedBox(height: 12),
+            _NextBusCard(
+              etas: etas,
+              model: model,
+              pickupSet: pickup != null,
+              direction: direction,
+              freshness: feed.freshness,
+              walkMinutes: prefs.walkMinutes,
+              onTap: () => onOpenTab(1),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _Tile(
+                    small: 'Bus after that',
+                    big: etas.length > 1 ? '≈${etas[1].minutes} min' : '–',
+                    background: c.fill,
+                    bigColor: c.text,
+                    smallColor: c.muted,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: prefs.rideHomeOn
+                      ? _Tile(
+                          small: 'Ride home',
+                          big: finish == null ? 'Set' : '≈${clock(finish)}',
+                          background: c.block,
+                          bigColor: GB.accent,
+                          smallColor: GB.mutedOnInk,
                           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
                         )
-                      else
-                        _EmptyCard(
-                          icon: Icons.home_outlined,
-                          title: 'Ride home',
-                          sub: 'Optional. Get the best bus home after your work day.',
-                          action: 'Set up',
+                      : _SetUpTile(
                           onTap: () {
                             prefs.setRideHome(true);
                             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen()));
                           },
                         ),
-                      for (final a in onAlerts.take(3)) ...[
-                        const SizedBox(height: 10),
-                        _TodayCard(
-                          icon: a.kind == 'zone' ? Icons.radar : Icons.schedule,
-                          title: alertTitle(a, prefs),
-                          sub: 'Alert, ${a.kind == 'zone' ? '${a.value} m zone' : daysLabel(a.days)}',
-                          trailing: alertActiveNow(a, now)
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(context).brightness == Brightness.dark ? GB.accent : GB.greenText,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text('Watching', style: num(14, color: c.text)),
-                                  ],
-                                )
-                              : Text(a.on ? hhmm(a.from) : 'Off', style: num(19)),
-                          trailingSub: alertActiveNow(a, now) ? 'until ${hhmm(a.to)}' : nextWhen(a, now),
-                          onTap: () => onOpenTab(2),
-                        ),
-                      ],
-                      if (onAlerts.isEmpty) ...[
-                        const SizedBox(height: 10),
-                        _EmptyCard(
-                          icon: Icons.notifications_none,
-                          title: prefs.alerts.isEmpty ? 'No alerts yet' : 'No alerts on',
-                          sub: prefs.alerts.isEmpty ? 'Get told when your bus is close.' : 'Turn one on in Alerts.',
-                          action: prefs.alerts.isEmpty ? 'Add' : 'Open',
-                          onTap: () {
-                            onOpenTab(2);
-                            if (prefs.alerts.isEmpty && prefs.pickups.isNotEmpty) showNewAlert(context, prefs);
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
-              ),
+              ],
             ),
+            if (prefs.alerts.any((a) => a.on)) ...[const SizedBox(height: 8), _ActiveAlerts(prefs: prefs, now: now, onOpen: () => onOpenTab(2))],
           ],
         );
       },
     );
   }
-}
-
-/// "next", "tomorrow" or a weekday name: when a switched-on alert starts again.
-String nextWhen(SavedAlert a, DateTime now) {
-  final s = alertState(a, now);
-  if (s.startsWith('Next tomorrow')) return 'tomorrow';
-  final parts = s.split(' ');
-  if (parts.length == 3) return parts[1]; // "Next Sun 7:00"
-  return 'next';
 }
 
 /// The line and trip under the greeting. Opens My trips to change them.
@@ -299,68 +226,61 @@ class _LinePill extends StatelessWidget {
   }
 }
 
-class _TodayCard extends StatelessWidget {
-  const _TodayCard({required this.icon, required this.title, required this.sub, required this.trailing, required this.trailingSub, required this.onTap});
-  final IconData icon;
-  final String title;
-  final String sub;
-  final Widget trailing;
-  final String trailingSub;
+/// Dashed Ride home tile while the optional feature isn't set up.
+class _SetUpTile extends StatelessWidget {
+  const _SetUpTile({required this.onTap});
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.gb;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: dark ? c.blockInner : Colors.white,
-      borderRadius: BorderRadius.circular(10),
+    return Semantics(
+      button: true,
+      label: 'Set up Ride home, optional',
+      excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(GB.radius),
         onTap: onTap,
-        child: SizedBox(
-          height: 76,
-          child: Row(
-            children: [
-              const SizedBox(width: 12),
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(color: dark ? const Color(0xFF333731) : GB.grey, shape: BoxShape.circle),
-                child: Icon(icon, size: 22, color: c.text),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: CustomPaint(
+          painter: DashedBorderPainter(color: dark ? GB.inkLine : const Color(0xFFC4C8BE), radius: GB.radius),
+          child: Container(
+            height: 80,
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    Expanded(
+                      child: Text(
+                        'Ride home',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: c.muted),
+                      ),
                     ),
-                    Text(
-                      sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: c.muted),
+                    Text('Optional', style: TextStyle(fontSize: 12, color: c.muted)),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Icon(Icons.add, size: 18, color: c.text),
+                    const SizedBox(width: 6),
+                    const Flexible(
+                      child: Text(
+                        'Set up',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  trailing,
-                  Text(trailingSub, style: TextStyle(fontSize: 12, color: c.muted)),
-                ],
-              ),
-              const SizedBox(width: 16),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -368,69 +288,85 @@ class _TodayCard extends StatelessWidget {
   }
 }
 
-/// A dashed card for something optional that isn't set up yet.
-class _EmptyCard extends StatelessWidget {
-  const _EmptyCard({required this.icon, required this.title, required this.sub, required this.action, required this.onTap});
-  final IconData icon;
-  final String title;
-  final String sub;
-  final String action;
-  final VoidCallback onTap;
+class _ActiveAlerts extends StatelessWidget {
+  const _ActiveAlerts({required this.prefs, required this.now, required this.onOpen});
+  final Prefs prefs;
+  final DateTime now;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final c = context.gb;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return CustomPaint(
-      painter: DashedBorderPainter(color: dark ? GB.inkLine : const Color(0xFFC4C8BE), radius: 10),
-      child: SizedBox(
-        height: 76,
-        child: Row(
-          children: [
-            const SizedBox(width: 12),
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
-              child: Icon(icon, size: 22, color: c.text),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final on = prefs.alerts.where((a) => a.on).take(3).toList();
+    return Material(
+      color: c.fill,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  Expanded(
+                    child: Text('Active alerts', style: TextStyle(fontSize: 13, color: c.muted)),
                   ),
-                  Text(
-                    sub,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, height: 1.3, color: c.muted),
-                  ),
+                  const Text('See all', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 38,
-              child: FilledButton(
-                onPressed: onTap,
-                style: FilledButton.styleFrom(
-                  backgroundColor: dark ? GB.accent : GB.ink,
-                  foregroundColor: dark ? GB.ink : Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: const StadiumBorder(),
+              for (var i = 0; i < on.length; i++)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    border: i < on.length - 1 ? Border(bottom: BorderSide(color: dark ? GB.inkLine : const Color(0xFFDFE1DB))) : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
+                        child: Icon(on[i].kind == 'zone' ? Icons.radar : Icons.schedule, size: 18, color: c.text),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              alertTitle(on[i], prefs),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              alertActiveNow(on[i], now) && on[i].kind == 'zone' ? '${on[i].value} m zone · until ${hhmm(on[i].to)}' : alertSchedule(on[i]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: num(12, weight: FontWeight.w400, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (alertActiveNow(on[i], now)) ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Text(alertState(on[i], now), style: num(12, color: c.text)),
+                    ],
+                  ),
                 ),
-                child: Text(action, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -456,7 +392,7 @@ class _MiniMap extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(GB.radius),
           child: SizedBox(
-            height: 220,
+            height: 140,
             child: Stack(
               children: [
                 Positioned.fill(
@@ -588,6 +524,48 @@ class _NextBusCard extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.big, required this.small, required this.background, required this.bigColor, required this.smallColor, this.onTap});
+  final String big;
+  final String small;
+  final Color background;
+  final Color bigColor;
+  final Color smallColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(GB.radius),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(GB.radius),
+        onTap: onTap,
+        child: Container(
+          height: 80,
+          padding: const EdgeInsets.fromLTRB(24, 0, 16, 0),
+          alignment: Alignment.centerLeft,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(small, style: TextStyle(fontSize: 13, color: smallColor)),
+                  ),
+                  if (onTap != null) Icon(Icons.arrow_forward, size: 16, color: smallColor),
+                ],
+              ),
+              ApproxText(big, style: num(26, color: bigColor, height: 1.1)),
+            ],
           ),
         ),
       ),
