@@ -317,16 +317,34 @@ class _RoundButton extends StatelessWidget {
   );
 }
 
-/// Shown in both Ride home views: it's optional, and the switch lives in My trips.
+/// Shown in both Ride home views: Ride home is optional, and the switch is right here (and also in My trips).
 class _OptionalNote extends StatelessWidget {
   const _OptionalNote();
 
   @override
-  Widget build(BuildContext context) => NoteBox(
-    dense: true,
-    title: 'Not using it?',
-    text: 'Ride home is optional. Turn it off in My trips and it disappears from Home.',
-    link: 'Turn it off in My trips',
-    onLink: () => MyTripsScreen.open(context),
-  );
+  Widget build(BuildContext context) {
+    final prefs = AppScope.of(context).prefs;
+    final c = context.gb;
+    return ListenableBuilder(
+      listenable: prefs,
+      builder: (context, _) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.radiusSmall)),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Suggest a bus home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text('Optional. Turn it off and it disappears from Home.', style: TextStyle(fontSize: 13, color: c.muted)),
+                ],
+              ),
+            ),
+            GbToggle(value: prefs.rideHomeOn, label: 'Suggest a bus home', onChanged: prefs.setRideHome),
+          ],
+        ),
+      ),
+    );
+  }
 }
