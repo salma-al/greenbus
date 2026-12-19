@@ -244,17 +244,22 @@ void main() {
     expect(find.text('Next alert', skipOffstage: false), findsNothing);
   });
 
-  testWidgets('New alert: "At a time" saves a time for each day', (tester) async {
+  testWidgets('New alert: Bus time, Around a time saves a time for each day', (tester) async {
     final prefs = await prefsWith(pickup: true);
     await pumpApp(tester, prefs, []);
     await tester.tap(find.bySemanticsLabel('Alerts').last);
     await tester.pump();
     await tester.tap(find.text('New alert'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
-    await tester.tap(find.bySemanticsLabel('At a time'));
+    // Two tabs only: Near stop and Bus time (Next bus is the default mode).
+    expect(find.text('Minutes before'), findsNothing);
+    expect(find.text('Bus time alert'), findsOneWidget);
+    expect(find.text('Next bus'), findsWidgets);
+    await tester.tap(find.text('Around a time'));
     await tester.pump();
-    expect(find.text('Catch a bus around a time'), findsOneWidget);
     expect(find.text('How flexible'), findsNothing);
+    await tester.tap(find.text('15 min'));
+    await tester.pump();
     final friday = find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Friday');
     await tester.ensureVisible(friday);
     await tester.pump();
@@ -266,7 +271,21 @@ void main() {
     expect((a.kind, a.value), ('at', 7 * 60));
     expect(a.days, [1, 2, 3, 4, 5, 7]);
     expect(a.timeOn(5), 7 * 60);
-    expect(SavedAlert.fromJson(a.toJson()).dayTimes, a.dayTimes);
+    expect(a.before, 15);
+    final back = SavedAlert.fromJson(a.toJson());
+    expect(back.dayTimes, a.dayTimes);
+    expect(back.before, 15);
+    expect(
+      SavedAlert.fromJson({
+        'kind': 'at',
+        'pickup': 0,
+        'value': 420,
+        'days': [7],
+        'from': 375,
+        'to': 440,
+      }).before,
+      10,
+    ); // older saved alerts
   });
 
   testWidgets('Alerts: black list with toggles, swipe left to delete', (tester) async {

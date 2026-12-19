@@ -37,6 +37,7 @@ class SavedAlert {
     required this.to,
     this.on = true,
     this.dayTimes = const {},
+    this.before = 10,
   });
 
   factory SavedAlert.fromJson(Map<String, dynamic> j) => SavedAlert(
@@ -47,10 +48,13 @@ class SavedAlert {
     from: (j['from'] as num).toInt(),
     to: (j['to'] as num).toInt(),
     on: j['on'] as bool? ?? true,
+    before: (j['before'] as num?)?.toInt() ?? 10,
     dayTimes: {for (final e in ((j['dayTimes'] as Map?) ?? const {}).entries) int.parse(e.key as String): (e.value as num).toInt()},
   );
 
-  final String kind; // 'zone' (value = metres), 'time' (value = minutes before) or 'at' (value = the usual target time; dayTimes = each day's own time)
+  // 'zone' (value = metres). Bus time alerts: 'time' = Next bus (value = minutes before),
+  // 'at' = Around a time (value = the usual target time; dayTimes = each day's own time; before = minutes before).
+  final String kind;
   final int pickupIndex;
   final int value;
   final List<int> days; // DateTime.weekday values
@@ -60,6 +64,9 @@ class SavedAlert {
 
   /// "At a time" only: each day's target time at the stop (weekday -> minutes since midnight).
   final Map<int, int> dayTimes;
+
+  /// "Around a time" only: notify this many minutes before the picked bus reaches the stop.
+  final int before;
 
   /// The target time for a weekday ("At a time").
   int timeOn(int weekday) => dayTimes[weekday] ?? value;
@@ -72,6 +79,7 @@ class SavedAlert {
     'from': from,
     'to': to,
     'on': on,
+    if (kind == 'at') 'before': before,
     if (dayTimes.isNotEmpty) 'dayTimes': {for (final e in dayTimes.entries) '${e.key}': e.value},
   };
 }

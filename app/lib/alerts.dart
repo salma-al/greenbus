@@ -467,7 +467,8 @@ class NewAlertScreen extends StatefulWidget {
 }
 
 class _NewAlertScreenState extends State<NewAlertScreen> {
-  String kind = 'time';
+  String kind = 'time'; // 'zone', or a Bus time alert: 'time' (Next bus) / 'at' (Around a time)
+  bool around = false; // Bus time: Around a time instead of Next bus
   int? stop;
   int minutes = 10;
   int metres = 500;
@@ -482,15 +483,15 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
 
   static const _titles = {
     'zone': ('Alert when a bus enters the zone', 'Get a ping when a bus comes within a set distance of your stop.'),
-    'time': ('Alert before the bus arrives', 'Get a ping a set number of minutes before a bus reaches your stop.'),
-    'at': ('Catch a bus around a time', 'Each day we pick the bus closest to that day\'s time.'),
+    'time': ('Bus time alert', 'Get told before a bus reaches your stop.'),
+    'at': ('Bus time alert', 'Get told before a bus reaches your stop.'),
   };
 
   SavedAlert _atAlert(int stopIndex) {
     final on = atOn.toList()..sort();
     final times = {for (final d in on) d: atTimes[d]!};
     final usual = usualTime(times);
-    return SavedAlert(kind: 'at', pickupIndex: stopIndex, value: usual, days: on, from: usual - atLead, to: usual + atWindow, dayTimes: times);
+    return SavedAlert(kind: 'at', pickupIndex: stopIndex, value: usual, days: on, from: usual - atLead, to: usual + atWindow, dayTimes: times, before: minutes);
   }
 
   Future<void> _pickDayTime(int day) async {
@@ -564,9 +565,20 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   const SizedBox(height: 8),
                   Text(summary, style: TextStyle(fontSize: 15, height: 1.4, color: c.muted)),
                   const SizedBox(height: 18),
-                  _TypeTabs(value: kind, onChanged: (k) => setState(() => kind = k)),
+                  _TypeTabs(value: kind == 'zone' ? 'zone' : 'time', onChanged: (k) => setState(() => kind = k == 'zone' ? 'zone' : (around ? 'at' : 'time'))),
                   if (kind == 'zone' && model != null && pick != null) ...[const SizedBox(height: 14), _ZoneMap(model: model, stop: pick, metres: metres)],
                   const SizedBox(height: 20),
+                  if (kind != 'zone') ...[
+                    const SectionLabel('Which bus', icon: Symbols.directions_bus),
+                    _WhichBus(
+                      around: around,
+                      onChanged: (v) => setState(() {
+                        around = v;
+                        kind = v ? 'at' : 'time';
+                      }),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   const SectionLabel('Your stop', icon: Symbols.place),
                   _StopRow(
                     name: pick == null ? 'No stop set yet' : _capital(pick.label),
@@ -575,22 +587,15 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     onChange: () => setState(() => stop = (s + 1) % prefs.pickups.length),
                   ),
                   const SizedBox(height: 20),
-                  if (kind == 'time') ...[
-                    const SectionLabel('How early', icon: Symbols.timer),
-                    _BigStepper(
-                      value: '$minutes',
-                      unit: ' min',
-                      lessTip: 'One minute less',
-                      moreTip: 'One minute more',
-                      onLess: () => setState(() => minutes = (minutes - 1).clamp(1, 45)),
-                      onMore: () => setState(() => minutes = (minutes + 1).clamp(1, 45)),
-                    ),
-                    const SizedBox(height: 8),
-                    _Choices(values: const [5, 10, 15, 20], label: (v) => '$v', selected: minutes, onSelect: (v) => setState(() => minutes = v)),
-                  ] else if (kind == 'zone') ...[
+                  if (kind != 'zone') ...[
+                    const SectionLabel('Notify me', icon: Symbols.notifications),
+                    _Choices(values: const [5, 10, 15, 20], label: (v) => '$v min', selected: minutes, onSelect: (v) => setState(() => minutes = v)),
+                  ],
+                  if (kind == 'zone') ...[
                     const SectionLabel('Zone size', icon: Symbols.radar),
                     _Choices(values: const [300, 500, 800], label: (v) => '$v m', selected: metres, onSelect: (v) => setState(() => metres = v)),
-                  ] else ...[
+                  ] else if (kind == 'at') ...[
+                    const SizedBox(height: 20),
                     const SectionLabel('Bus at my stop around', icon: Symbols.schedule),
                     _DayTimes(times: atTimes, on: atOn, onToggle: (d) => setState(() => atOn.contains(d) ? atOn.remove(d) : atOn.add(d)), onPick: _pickDayTime),
                   ],
@@ -611,11 +616,14 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   ],
                   const SizedBox(height: 20),
                   if (kind == 'time')
-                    const NoteBox(title: 'How the minutes are counted', text: 'We work it out from the bus\'s live speed and the usual traffic at this hour.')
+                    const NoteBox(
+                      title: 'Next bus',
+                      text: 'Every bus that comes is counted. We work out the minutes from its live speed and the usual traffic at this hour.',
+                    )
                   else if (kind == 'at')
                     const NoteBox(
-                      title: 'How it works',
-                      text: 'Tap a time to change it. Each day is worked out on its own: we pick the bus expected closest to that day\'s time, send one notification, and count it down on your Lock Screen.',
+                      title: 'Around a time',
+                      text: 'Tap a time to change it. Each day is worked out on its own: we pick the bus expected closest to that day\'s time.',
                     )
                   else
                     const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
@@ -684,7 +692,7 @@ class _TypeTabs extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
-  static const _tabs = [('zone', 'Near stop', Symbols.radar), ('time', 'Minutes before', Symbols.timer), ('at', 'At a time', Symbols.schedule)];
+  static const _tabs = [('zone', 'Near stop', Symbols.radar), ('time', 'Bus time', Symbols.schedule)];
 
   @override
   Widget build(BuildContext context) {
@@ -783,60 +791,6 @@ class _StopRow extends StatelessWidget {
               background: Theme.of(context).brightness == Brightness.dark ? c.blockInner : Colors.white,
               onTap: onChange,
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BigStepper extends StatelessWidget {
-  const _BigStepper({required this.value, required this.unit, required this.lessTip, required this.moreTip, required this.onLess, required this.onMore});
-  final String value;
-  final String unit;
-  final String lessTip;
-  final String moreTip;
-  final VoidCallback onLess;
-  final VoidCallback onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.gb;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    Widget round(String sign, String tip, VoidCallback onTap, bool strong) => Semantics(
-      button: true,
-      label: tip,
-      excludeSemantics: true,
-      child: Material(
-        color: strong ? GB.ink : (dark ? c.blockInner : Colors.white),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(width: 48, height: 48, child: Icon(sign == '+' ? Symbols.add : Symbols.remove, color: strong ? GB.accent : c.text)),
-        ),
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(8)),
-      child: Row(
-        children: [
-          round('−', lessTip, onLess, false),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: value, style: num(48, height: 1)),
-                  TextSpan(
-                    text: unit,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: c.muted),
-                  ),
-                ],
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          round('+', moreTip, onMore, true),
         ],
       ),
     );
@@ -1084,6 +1038,57 @@ class _DayTimes extends StatelessWidget {
                   const SizedBox(width: 12),
                   GbToggle(value: on.contains(d), label: _names[d]!, dense: true, onChanged: (_) => onToggle(d)),
                 ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bus time alert: Next bus or Around a time.
+class _WhichBus extends StatelessWidget {
+  const _WhichBus({required this.around, required this.onChanged});
+  final bool around;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.pill)),
+      child: Row(
+        children: [
+          for (final (v, label) in [(false, 'Next bus'), (true, 'Around a time')])
+            Expanded(
+              child: Semantics(
+                selected: v == around,
+                button: true,
+                child: Material(
+                  color: v == around ? (dark ? GB.accent : GB.ink) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(GB.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(GB.pill),
+                    onTap: () => onChanged(v),
+                    child: SizedBox(
+                      height: 40,
+                      child: Center(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: v == around ? FontWeight.w600 : FontWeight.w500,
+                            color: v == around ? (dark ? GB.ink : Colors.white) : c.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
