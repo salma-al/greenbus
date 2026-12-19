@@ -213,3 +213,123 @@ class LocationScreen extends StatelessWidget {
     );
   }
 }
+
+/// Sheet for changing one day's time: an hours wheel and a minutes wheel in 5-minute steps.
+/// Returns minutes since midnight, or null on Cancel.
+Future<int?> showTimeWheel(BuildContext context, {required int initial, String title = 'Bus at my stop around'}) {
+  return showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => _TimeWheel(initial: initial, title: title),
+  );
+}
+
+class _TimeWheel extends StatefulWidget {
+  const _TimeWheel({required this.initial, required this.title});
+  final int initial;
+  final String title;
+
+  @override
+  State<_TimeWheel> createState() => _TimeWheelState();
+}
+
+class _TimeWheelState extends State<_TimeWheel> {
+  late int hour = widget.initial ~/ 60 % 24;
+  late int step = (widget.initial % 60 / 5).round() % 12; // minutes in 5-minute steps
+  late final FixedExtentScrollController _hours = FixedExtentScrollController(initialItem: hour);
+  late final FixedExtentScrollController _mins = FixedExtentScrollController(initialItem: step);
+
+  @override
+  void dispose() {
+    _hours.dispose();
+    _mins.dispose();
+    super.dispose();
+  }
+
+  Widget _wheel(FixedExtentScrollController controller, int count, String Function(int) label, ValueChanged<int> onChanged, String semantic) {
+    return Expanded(
+      child: Semantics(
+        label: semantic,
+        child: ListWheelScrollView.useDelegate(
+          controller: controller,
+          itemExtent: 46,
+          diameterRatio: 1.6,
+          perspective: 0.003,
+          physics: const FixedExtentScrollPhysics(),
+          onSelectedItemChanged: (i) => setState(() => onChanged(i % count)),
+          childDelegate: ListWheelChildLoopingListDelegate(
+            children: [for (var i = 0; i < count; i++) Center(child: Text(label(i), style: num(30)))],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final minutes = hour * 60 + step * 5;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(widget.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 190,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    height: 46,
+                    decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.radius)),
+                  ),
+                  Row(
+                    children: [
+                      _wheel(_hours, 24, (i) => '$i', (i) => hour = i, 'Hours'),
+                      Text(':', style: num(30)),
+                      _wheel(_mins, 12, (i) => (i * 5).toString().padLeft(2, '0'), (i) => step = i, 'Minutes'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 54,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: FilledButton.styleFrom(backgroundColor: c.fill, foregroundColor: c.text, shape: const StadiumBorder()),
+                      child: const Text('Cancel', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 54,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(minutes),
+                      style: FilledButton.styleFrom(backgroundColor: GB.accent, foregroundColor: GB.ink, shape: const StadiumBorder()),
+                      child: Text('Set ${hhmm(minutes)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

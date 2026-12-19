@@ -554,14 +554,10 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
 
   Future<void> _pickDayTime(int day) async {
     final v = atTimes[day]!;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: v ~/ 60, minute: v % 60),
-      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
-    );
+    final t = await showTimeWheel(context, initial: v);
     if (t != null) {
       setState(() {
-        atTimes[day] = t.hour * 60 + t.minute;
+        atTimes[day] = t;
         atOn.add(day);
       });
     }
@@ -572,7 +568,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
     final scope = AppScope.of(context);
     final prefs = scope.prefs;
     final c = context.gb;
-    final s = (stop ?? prefs.usualPickup).clamp(0, prefs.pickups.isEmpty ? 0 : prefs.pickups.length - 1);
+    final s = (stop ?? prefs.tripStopIndex ?? 0).clamp(0, prefs.pickups.isEmpty ? 0 : prefs.pickups.length - 1);
     final pick = prefs.pickups.isEmpty ? null : prefs.pickups[s];
     final model = scope.feed.routeFor(prefs.line);
     final dest = pick == null

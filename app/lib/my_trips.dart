@@ -77,20 +77,16 @@ class MyTripsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const _Head('Stops', icon: Symbols.place, 'A pin on the route where you wait. The bus stops anywhere, so put it where you stand.'),
-              if (prefs.pickups.isEmpty) _PickupRow(small: 'No stop set yet', title: 'Press and hold on the map', onChange: onOpenMap),
-              for (var i = 0; i < prefs.pickups.length; i++) ...[
-                _PickupRow(
-                  small: _tripName(prefs, prefs.pickups[i]) + (i == prefs.usualPickup && prefs.pickups.length > 1 ? ' · usual' : ''),
-                  title: _capital(prefs.pickups[i].label),
-                  onChange: onOpenMap,
-                  onTap: () => prefs.setUsualPickup(i),
-                  onDelete: () => prefs.removePickup(i),
-                ),
-                const SizedBox(height: 8),
-              ],
+              const _Head('Stops', icon: Symbols.place, 'Both are optional. A stop is a pin on the route; the road side is picked from the trip.'),
               _PickupRow(
-                small: 'Work stop (optional)',
+                small: 'Home stop',
+                title: prefs.homeStop == null ? 'Not set' : _capital(prefs.homeStop!.label),
+                onChange: onOpenMap,
+                onDelete: prefs.homeStop == null ? null : () => prefs.setHomeStop(null),
+              ),
+              const SizedBox(height: 8),
+              _PickupRow(
+                small: 'Work stop',
                 title: prefs.workStop == null ? 'Not set' : _capital(prefs.workStop!.label),
                 onChange: onOpenMap,
                 onDelete: prefs.workStop == null ? null : () => prefs.setWorkStop(null),
@@ -98,7 +94,7 @@ class MyTripsScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text(
-                  'Where you get off in the morning. If it is set, Bus details shows when you reach it, and it marks your work area. Leave it empty and that line is hidden.',
+                  'You board at Home in the morning and get off there in the evening; Work is the other way round. Your Lock Screen counts down to the stop you board at. Bus details shows when you reach your Work stop in the morning, and the Work stop also marks your work area for logging your arrival.',
                   style: TextStyle(fontSize: 13, height: 1.35, color: context.gb.muted),
                 ),
               ),
@@ -126,12 +122,6 @@ class MyTripsScreen extends StatelessWidget {
 }
 
 String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-String _tripName(Prefs prefs, Pickup p) {
-  if (p.direction == prefs.morningDir) return 'Morning trip';
-  if (p.direction == prefs.eveningDir) return 'Evening trip';
-  return 'Other trips';
-}
 
 String _routeTitle(RouteModel? m, String line) {
   if (m == null) return line == 'G2' ? 'Hadayek October ↔ Koleyet El-Banat' : 'October ↔ Nasr City';
@@ -337,11 +327,10 @@ class _DirectionRow extends StatelessWidget {
 }
 
 class _PickupRow extends StatelessWidget {
-  const _PickupRow({required this.small, required this.title, this.onChange, this.onTap, this.onDelete});
+  const _PickupRow({required this.small, required this.title, this.onChange, this.onDelete});
   final String small;
   final String title;
   final VoidCallback? onChange;
-  final VoidCallback? onTap;
   final VoidCallback? onDelete;
 
   @override
@@ -353,7 +342,6 @@ class _PickupRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(9),
       child: InkWell(
         borderRadius: BorderRadius.circular(9),
-        onTap: onTap,
         onLongPress: onDelete,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),

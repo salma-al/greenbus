@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show Semantics, Size;
+import 'package:flutter/widgets.dart' show ListWheelScrollView, Semantics, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
@@ -51,10 +51,11 @@ Map<String, dynamic> busBeforeTahrir(double metresBefore, {double speed = 30}) {
 Future<Prefs> prefsWith({bool pickup = false, bool locationAsked = true}) async {
   SharedPreferences.setMockInitialValues({'locationAsked': locationAsked}); // the first-time Location screen is tested on its own
   final prefs = await Prefs.open();
+  prefs.now = () => DateTime(2026, 12, 20, 8); // a morning, so Home is the stop you board at
   // Tests run at any hour, so ride to Nasr City all day.
   prefs.setMorningDir('go');
   prefs.setEveningDir('go');
-  if (pickup) prefs.addPickup(Pickup(label: 'near Tahrir', point: tahrir.point, direction: 'go'));
+  if (pickup) prefs.setHomeStop(Pickup(label: 'near Tahrir', point: tahrir.point, direction: 'go'));
   return prefs;
 }
 
@@ -512,5 +513,68 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Only your first arrival each day counts', skipOffstage: false), findsOneWidget);
     expect(find.textContaining('check-in window', skipOffstage: false), findsNothing);
+  });
+  test('Stops: Home and Work, both optional; the road side comes from the trip', () async {
+    SharedPreferences.setMockInitialValues({'locationAsked': true});
+    final prefs = await Prefs.open();
+    prefs.now = () => DateTime(2026, 12, 20, 8);
+    expect(prefs.pickups, isEmpty);
+    expect(prefs.pickup, isNull); // nothing is required but the line
+    prefs.setHomeStop(Pickup(label: 'Tahrir', point: tahrir.point));
+    prefs.setWorkStop(Pickup(label: 'Rabaa', point: tahrir.point));
+    expect(prefs.pickups.map((p) => (p.label, p.direction)).toList(), [('Tahrir', 'go'), ('Rabaa', 'back')]); // Nasr City in the morning, October home
+    expect(prefs.pickup!.label, 'Tahrir'); // morning: board at Home
+    expect(prefs.workGetOff!.direction, 'go'); // morning: get off at Work, on the morning side
+    prefs.now = () => DateTime(2026, 12, 20, 17);
+    expect(prefs.pickup!.label, 'Rabaa'); // evening: board at Work
+    prefs.addAlert(SavedAlert(kind: 'zone', pickupIndex: 1, value: 500, days: [1], from: 0, to: 1440));
+    prefs.setHomeStop(null); // Work moves to slot 0, its alert follows it
+    expect(prefs.alerts.single.pickupIndex, 0);
+    prefs.setWorkStop(null); // the alert's stop is gone, so it goes too
+    expect(prefs.alerts, isEmpty);
+  });
+
+  test('Old saved stops become Home and Work', () async {
+    SharedPreferences.setMockInitialValues({
+      'locationAsked': true,
+      'morningDir': 'go',
+      'eveningDir': 'back',
+      'pickups': jsonEncode([
+        {'label': 'Tahrir', 'lat': 30.0, 'lng': 31.0, 'direction': 'go'},
+        {'label': 'Rabaa', 'lat': 30.1, 'lng': 31.1, 'direction': 'back'},
+      ]),
+    });
+    final prefs = await Prefs.open();
+    expect(prefs.homeStop!.label, 'Tahrir');
+    expect(prefs.workStop!.label, 'Rabaa');
+  });
+  testWidgets('Changing a day\'s time opens a wheel sheet: hours, 5-minute minutes, Cancel / Set', (tester) async {
+    final prefs = await prefsWith(pickup: true);
+    await pumpApp(tester, prefs, []);
+    await tester.tap(find.bySemanticsLabel('Alerts').last);
+    await tester.pump();
+    await tester.tap(find.text('New alert'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+    await tester.tap(find.text('7:00').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Set 7:00'), findsOneWidget);
+    await tester.drag(find.byType(ListWheelScrollView).last, const Offset(0, -92)); // two 5-minute steps
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Set 7:10'), findsOneWidget);
+    await tester.tap(find.text('Cancel').last); // the sheet's, on top of the screen's
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Set 7:10'), findsNothing);
+    expect(find.text('7:10'), findsNothing); // Cancel changed nothing
+    await tester.tap(find.text('7:00').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.drag(find.byType(ListWheelScrollView).last, const Offset(0, -92));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Set 7:10'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('7:10'), findsOneWidget);
   });
 }

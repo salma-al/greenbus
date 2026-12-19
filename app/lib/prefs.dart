@@ -55,7 +55,7 @@ class SavedAlert {
   // 'zone' = Near stop (value = metres, watches all day on its days).
   // 'at' = Bus time (value = the usual target time; dayTimes = each day's own time; before = notify N min before).
   final String kind;
-  final int pickupIndex;
+  int pickupIndex;
   final int value;
   final List<int> days; // DateTime.weekday values
   final int from; // minutes since midnight
@@ -97,9 +97,8 @@ class Prefs extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   String name = '';
   String line = 'G1';
-  List<Pickup> pickups = [];
-  Pickup? workStop; // optional: where the rider gets off in the morning (Bus details shows when they reach it)
-  int usualPickup = 0;
+  Pickup? homeStop; // optional: where you board in the morning and get off in the evening
+  Pickup? workStop; // optional: where you get off in the morning and board in the evening (also marks the work area)
   int workdayMinutes = 9 * 60;
   bool workdaySet = false; // false until the rider picks their work day (Ride home asks for it)
   String morningDir = 'go'; // G1: to Nasr City
@@ -129,14 +128,24 @@ class Prefs extends ChangeNotifier {
     themeMode = ThemeMode.values.firstWhere((m) => m.name == _sp.getString('themeMode'), orElse: () => ThemeMode.system);
     name = _sp.getString('name') ?? '';
     line = _sp.getString('line') ?? 'G1';
-    pickups = _list('pickups').map(Pickup.fromJson).toList();
-    usualPickup = _sp.getInt('usualPickup') ?? 0;
+    final home = _sp.getString('homeStop');
+    homeStop = home == null ? null : Pickup.fromJson(jsonDecode(home) as Map<String, dynamic>);
     final work = _sp.getString('workStop');
     workStop = work == null ? null : Pickup.fromJson(jsonDecode(work) as Map<String, dynamic>);
     workdayMinutes = _sp.getInt('workdayMinutes') ?? 9 * 60;
     workdaySet = _sp.containsKey('workdayMinutes');
     morningDir = _sp.getString('morningDir') ?? 'go';
     eveningDir = _sp.getString('eveningDir') ?? 'back';
+    if (home == null && _sp.containsKey('pickups')) {
+      // 19 Dec: stops became two optional places. The old morning pin is Home; an old evening pin is Work (unless a Work stop was set).
+      final old = _list('pickups').map(Pickup.fromJson).toList();
+      homeStop = old.where((p) => p.direction == morningDir).firstOrNull ?? old.firstOrNull;
+      workStop ??= old.where((p) => p.direction == eveningDir && p != homeStop).firstOrNull;
+      if (homeStop != null) _sp.setString('homeStop', jsonEncode(homeStop!.toJson()));
+      if (workStop != null) _sp.setString('workStop', jsonEncode(workStop!.toJson()));
+      _sp.remove('pickups');
+      _sp.remove('usualPickup');
+    }
     rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
     pushOn = _sp.getBool('pushOn') ?? true;
     notifyAsked = _sp.getBool('notifyAsked') ?? false;
@@ -170,19 +179,30 @@ class Prefs extends ChangeNotifier {
   }
 
   /// Before noon you ride the morning direction, after it the evening one.
-  String tripDirection([DateTime? at]) => (at ?? DateTime.now()).hour < 12 ? morningDir : eveningDir;
+  String tripDirection([DateTime? at]) => (at ?? now()).hour < 12 ? morningDir : eveningDir;
 
-  /// The pickup for the trip you're on now: the usual one if it fits this direction, else the first that does.
-  Pickup? get pickup {
-    if (pickups.isEmpty) return null;
-    final dir = tripDirection();
-    final usual = pickups[usualPickup.clamp(0, pickups.length - 1)];
-    if (usual.direction == dir) return usual;
-    for (final p in pickups) {
-      if (p.direction == dir) return p;
-    }
-    return usual;
+  /// The clock the trip logic uses (tests set it).
+  DateTime Function() now = DateTime.now;
+
+  /// The stops you board at, in order: Home in the morning (on the morning direction), Work in the evening
+  /// (on the evening direction). The road side comes from the trip, so a stop is one pin.
+  List<Pickup> get pickups => [
+    if (homeStop != null) Pickup(label: homeStop!.label, point: homeStop!.point, direction: morningDir),
+    if (workStop != null) Pickup(label: workStop!.label, point: workStop!.point, direction: eveningDir),
+  ];
+
+  /// Index into [pickups] of the stop for the trip you're on now (Home before noon, Work after), or null.
+  int? get tripStopIndex {
+    final morning = now().hour < 12;
+    if (morning) return homeStop == null ? null : 0;
+    return workStop == null ? null : (homeStop == null ? 0 : 1);
   }
+
+  /// The stop you board at for the trip you're on now, if you've set it.
+  Pickup? get pickup => tripStopIndex == null ? null : pickups[tripStopIndex!];
+
+  /// The Work stop as the place you get off in the morning (on the morning direction).
+  Pickup? get workGetOff => workStop == null ? null : Pickup(label: workStop!.label, point: workStop!.point, direction: morningDir);
 
   /// Today's arrival at work; an arrival from another day doesn't count.
   DateTime? get arrivedToday {
@@ -238,34 +258,43 @@ class Prefs extends ChangeNotifier {
   void setAutoLogArrival(bool v) => _set(() => autoLogArrival = v, () => _sp.setBool('autoLogArrival', v));
   void markPickupGuideSeen() => _set(() => seenPickupGuide = true, () => _sp.setBool('seenPickupGuide', true));
 
-  void addPickup(Pickup p, {bool makeUsual = true}) => _set(() {
-    pickups.add(p);
-    if (makeUsual) usualPickup = pickups.length - 1;
-  }, _savePickups);
+  void setHomeStop(Pickup? p) => _set(() {
+    if ((homeStop == null) != (p == null)) _reindexAlerts(0, p == null);
+    homeStop = p;
+  }, () => _saveStop('homeStop', p));
 
-  void removePickup(int i) => _set(() {
-    pickups.removeAt(i);
-    if (usualPickup >= pickups.length) usualPickup = 0;
-  }, _savePickups);
+  void setWorkStop(Pickup? p) => _set(() {
+    final slot = homeStop == null ? 0 : 1;
+    if ((workStop == null) != (p == null)) _reindexAlerts(slot, p == null);
+    workStop = p;
+  }, () => _saveStop('workStop', p));
 
-  void setUsualPickup(int i) => _set(() => usualPickup = i, _savePickups);
-
-  void setWorkStop(Pickup? p) => _set(() => workStop = p, () async {
-    if (p == null) {
-      await _sp.remove('workStop');
+  /// Alerts point at a stop by its place in [pickups]. When a stop appears or disappears, keep them on the right stop.
+  void _reindexAlerts(int slot, bool removed) {
+    if (removed) {
+      alerts.removeWhere((a) => a.pickupIndex == slot);
+      for (final a in alerts) {
+        if (a.pickupIndex > slot) a.pickupIndex--;
+      }
     } else {
-      await _sp.setString('workStop', jsonEncode(p.toJson()));
+      for (final a in alerts) {
+        if (a.pickupIndex >= slot) a.pickupIndex++;
+      }
     }
-  });
+    _saveAlerts();
+  }
+
+  Future<void> _saveStop(String key, Pickup? p) async {
+    if (p == null) {
+      await _sp.remove(key);
+    } else {
+      await _sp.setString(key, jsonEncode(p.toJson()));
+    }
+  }
 
   void addAlert(SavedAlert a) => _set(() => alerts.add(a), _saveAlerts);
   void toggleAlert(int i, bool on) => _set(() => alerts[i].on = on, _saveAlerts);
   void removeAlert(int i) => _set(() => alerts.removeAt(i), _saveAlerts);
-
-  Future<void> _savePickups() async {
-    await _sp.setString('pickups', jsonEncode(pickups.map((p) => p.toJson()).toList()));
-    await _sp.setInt('usualPickup', usualPickup);
-  }
 
   Future<void> _saveAlerts() => _sp.setString('alerts', jsonEncode(alerts.map((a) => a.toJson()).toList()));
 

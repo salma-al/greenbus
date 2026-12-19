@@ -295,9 +295,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             Text('The pin snapped to the bus line. Times will be counted to this spot.', style: TextStyle(fontSize: 14, color: sheetContext.gb.muted)),
             const SizedBox(height: 16),
             PrimaryButton(
-              label: 'Save as my stop',
+              label: 'Set as my home stop',
               onTap: () {
-                prefs.addPickup(Pickup(label: label, point: p.point, direction: direction.name));
+                prefs.setHomeStop(Pickup(label: label, point: p.point, direction: direction.name));
                 Navigator.of(sheetContext).pop();
               },
             ),
@@ -571,7 +571,7 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
           final prefs = scope.prefs;
           final pickup = prefs.pickups.where((x) => x.direction == p.direction.name).firstOrNull;
           final now = DateTime.now();
-          final d = busDetailStops(model, p, pickup, prefs.workStop, now);
+          final d = busDetailStops(model, p, pickup, prefs.workGetOff, now);
           final speed = p.bus.speedKmh;
           final colors = TimelineColors(
             bg: c.page,

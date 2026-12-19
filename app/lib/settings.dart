@@ -92,10 +92,7 @@ class SettingsScreen extends StatelessWidget {
               icon: Symbols.phone_iphone,
             ),
             const _Section('My trips', icon: Symbols.route),
-            Text(
-              'Home, Ride home and alerts use these. Pick a line and each trip\'s direction is set for you; change any of them.',
-              style: TextStyle(fontSize: 14, color: c.muted),
-            ),
+            Text('Only the line is required (G1 by default). Everything else is optional.', style: TextStyle(fontSize: 14, color: c.muted)),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
@@ -106,15 +103,14 @@ class SettingsScreen extends StatelessWidget {
                     ('Line', prefs.line, Symbols.directions_bus),
                     ('Morning', 'To ${dest(prefs.morningDir)}', Symbols.wb_sunny),
                     ('Evening', 'To ${dest(prefs.eveningDir)}', Symbols.nights_stay),
-                    ('Stops', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label).join(', '), Symbols.place),
-                    ('Work stop', prefs.workStop?.label ?? 'Not set', Symbols.work),
+                    ('Stops', _stopsSummary(prefs), Symbols.place),
                     ('Work day', workdayLabel(prefs.workdayMinutes), Symbols.schedule),
                   ].indexed)
                     _TripRow(
                       icon: row.$3,
                       label: row.$1,
                       value: row.$2,
-                      last: i == 5,
+                      last: i == 4,
                       onTap: () => MyTripsScreen.open(context, onOpenMap: _openMap(context)),
                     ),
                 ],
@@ -185,6 +181,12 @@ class _TripRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Home Tahrir · Work Rabaa", or what is missing.
+String _stopsSummary(Prefs prefs) {
+  final parts = [if (prefs.homeStop != null) 'Home ${prefs.homeStop!.label}', if (prefs.workStop != null) 'Work ${prefs.workStop!.label}'];
+  return parts.isEmpty ? 'Optional' : parts.join(' · ');
 }
 
 class _Section extends StatelessWidget {
@@ -391,15 +393,15 @@ class LockCard extends StatelessWidget {
               Container(
                 height: 22,
                 padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(color: dark ? GB.inkInner : GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
+                decoration: BoxDecoration(color: dark ? GB.accent : GB.ink, borderRadius: BorderRadius.circular(GB.pill)), // lime pill on the dark card
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Transform.rotate(angle: 0.7, child: const Icon(Icons.navigation, size: 11, color: GB.accent)),
+                    Transform.rotate(angle: 0.7, child: Icon(Icons.navigation, size: 11, color: dark ? GB.ink : GB.accent)),
                     const SizedBox(width: 4),
                     Text(
                       line,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: GB.accent),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: dark ? GB.ink : GB.accent),
                     ),
                   ],
                 ),
