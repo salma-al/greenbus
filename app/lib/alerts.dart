@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
+import 'onboarding.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
@@ -528,7 +529,9 @@ class NewAlertScreen extends StatefulWidget {
 class _NewAlertScreenState extends State<NewAlertScreen> {
   String kind = 'at'; // 'zone' (Near stop) or 'at' (Bus time)
   int? stop;
-  int minutes = 10;
+
+  /// How early the app starts watching before a day's time. The app decides; the rider never sees or sets it.
+  static const int minutes = 10;
   int metres = 500;
   // "At a time": each day's own time for the bus at the stop, and which days are on.
   final Map<int, int> atTimes = {
@@ -621,10 +624,6 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     onChange: () => setState(() => stop = (s + 1) % prefs.pickups.length),
                   ),
                   const SizedBox(height: 20),
-                  if (kind != 'zone') ...[
-                    const SectionLabel('Notify me', icon: Symbols.notifications),
-                    _Choices(values: const [5, 10, 15, 20], label: (v) => '$v min', selected: minutes, onSelect: (v) => setState(() => minutes = v)),
-                  ],
                   if (kind == 'zone') ...[
                     const SectionLabel('Zone size', icon: Symbols.radar),
                     _Choices(values: const [300, 500, 800], label: (v) => '$v m', selected: metres, onSelect: (v) => setState(() => metres = v)),
@@ -670,12 +669,14 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                       child: FilledButton(
                         onPressed: (kind == 'at' ? atOn.isEmpty : days.isEmpty) || pick == null
                             ? null
-                            : () {
+                            : () async {
                                 final sorted = days.toList()..sort();
                                 prefs.addAlert(
                                   kind == 'at' ? _atAlert(s) : SavedAlert(kind: 'zone', pickupIndex: s, value: metres, days: sorted, from: 0, to: 1440),
                                 );
-                                Navigator.of(context).pop();
+                                // First alert ever: ask how they want to be told (neither way is forced).
+                                if (!prefs.notifyAsked) await showNotifyChoice(context);
+                                if (context.mounted) Navigator.of(context).pop();
                               },
                         style: FilledButton.styleFrom(
                           backgroundColor: GB.accent,

@@ -144,12 +144,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        NoteBox(
-          title: 'Not using it?',
-          text: 'Ride home is optional. Turn it off and it disappears from Home.',
-          link: 'Turn it off in My trips',
-          onLink: () => MyTripsScreen.open(context),
-        ),
+        const _OptionalNote(),
       ],
     );
   }
@@ -254,23 +249,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const NoteBox(title: 'Why the ≈', text: "There's no timetable, so times are estimates from live buses and past days."),
-                if (prefs.rideHomeOn) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () {
-                        prefs.setRideHome(false);
-                        Navigator.of(context).maybePop();
-                      },
-                      child: Text(
-                        'Turn off Ride home',
-                        style: TextStyle(color: c.text, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ),
-                ],
+                const _OptionalNote(),
               ],
             );
           },
@@ -335,5 +314,19 @@ class _RoundButton extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// Shown in both Ride home views: it's optional, and the switch lives in My trips.
+class _OptionalNote extends StatelessWidget {
+  const _OptionalNote();
+
+  @override
+  Widget build(BuildContext context) => NoteBox(
+    dense: true,
+    title: 'Not using it?',
+    text: 'Ride home is optional. Turn it off in My trips and it disappears from Home.',
+    link: 'Turn it off in My trips',
+    onLink: () => MyTripsScreen.open(context),
   );
 }

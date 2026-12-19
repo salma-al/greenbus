@@ -393,6 +393,7 @@ class _DirectionSheet extends StatelessWidget {
     final near = m.nearestStation(bus.bus.point);
     final mPerMin = speedOf(bus.bus) * 1000 / 60;
     final speed = bus.bus.speedKmh?.round();
+    final resting = bus.bus.resting;
     final shown = ahead.length > 3 ? ahead.sublist(ahead.length - 3) : ahead; // the last few stops before the pickup
     return [
       Row(
@@ -407,12 +408,12 @@ class _DirectionSheet extends StatelessWidget {
               ],
             ),
           ),
-          if (speed != null)
+          if (speed != null || resting)
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('$speed km/h', style: num(20, color: _SheetPalette.of(context).fg)),
-                Text('bus speed now', style: muted.copyWith(fontSize: 13)),
+                Text(resting ? 'Resting' : '$speed km/h', style: num(20, color: _SheetPalette.of(context).fg)),
+                Text(resting ? 'not moving for a while' : 'avg speed', style: muted.copyWith(fontSize: 13)),
               ],
             ),
         ],
@@ -589,7 +590,11 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '${near == null ? 'On the route' : 'Now at ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
+                    '${near == null ? 'On the route' : 'Now at ${stationLabel(near)}'}${p.bus.resting
+                        ? ', resting'
+                        : speed != null
+                        ? ', avg ${speed.round()} km/h'
+                        : ''}',
                     style: const TextStyle(fontSize: 17),
                   ),
                   const SizedBox(height: 8),

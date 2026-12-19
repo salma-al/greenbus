@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
 import 'my_trips.dart';
+import 'onboarding.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
@@ -73,9 +74,21 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
+            Text(
+              'Counts down to your morning or evening stop (set in My trips). With no stops set it follows the whole route.',
+              style: TextStyle(fontSize: 13, height: 1.35, color: c.muted),
+            ),
+            const _Section('How alerts reach you', icon: Symbols.notifications_active),
+            _ToggleCard(
+              children: [
+                _ToggleRow(title: 'Lock Screen countdown', subtitle: 'Counts down to your bus', value: prefs.countdownOn, onChanged: prefs.setCountdown),
+                _ToggleRow(title: 'Push notification', subtitle: 'One message when an alert fires', value: prefs.pushOn, onChanged: prefs.setPush, last: true),
+              ],
+            ),
+            const SizedBox(height: 8),
             const NoteBox(
               title: 'Phone app only',
-              text: 'When an alert fires you get one notification and the Lock Screen counts down to the bus. This works in the iPhone and Android app, not in the web page.',
+              text: 'Pick one, both or none. This works in the iPhone and Android app, not in the web page.',
               icon: Symbols.phone_iphone,
             ),
             const _Section('My trips', icon: Symbols.route),
@@ -106,6 +119,24 @@ class SettingsScreen extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+            const _Section('Privacy', icon: Symbols.shield),
+            _ToggleCard(
+              children: [
+                _ToggleRow(
+                  title: 'Location',
+                  subtitle: 'Finds you on the route and times your bus. Stays on your phone.',
+                  value: prefs.locationAllowed,
+                  last: true,
+                  onChanged: (v) {
+                    if (v && !prefs.locationAsked) {
+                      LocationScreen.open(context);
+                    } else {
+                      prefs.setLocation(v);
+                    }
+                  },
+                ),
+              ],
             ),
           ],
         );
@@ -170,7 +201,14 @@ class _Section extends StatelessWidget {
         children: [
           Icon(icon, size: 20),
           const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
     ),
@@ -429,12 +467,13 @@ class LockCard extends StatelessWidget {
             children: [
               ApproxText('≈4 min', style: num(32, color: fg, height: 1)),
               const SizedBox(width: 10),
-              Flexible(
+              Expanded(
                 child: ApproxText(
                   '$stop ≈7:56',
+                  textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: num(18, weight: FontWeight.w600, color: fg),
+                  style: num(13, weight: FontWeight.w400, color: muted),
                 ),
               ),
             ],

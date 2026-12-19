@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'geo.dart';
+import 'speed.dart';
 
 /// How often the app asks our backend while it's open.
 /// The backend itself calls the official API at most once per 5 s for everyone.
@@ -30,6 +31,7 @@ class Feed extends ChangeNotifier with WidgetsBindingObserver {
   bool _busy = false;
 
   DateTime? _startedAt;
+  final SpeedTracker _speeds = SpeedTracker();
 
   void start() {
     _startedAt = _clock();
@@ -76,8 +78,11 @@ class Feed extends ChangeNotifier with WidgetsBindingObserver {
     if (_busy) return; // never stack requests
     _busy = true;
     try {
-      live = await api.live();
-      lastSuccess = _clock();
+      final data = await api.live();
+      final now = _clock();
+      _speeds.keepOnly({for (final b in data.buses) b.key});
+      live = LiveData(fetchedAt: data.fetchedAt, stale: data.stale, buses: [for (final b in data.buses) _speeds.smooth(b, now)]);
+      lastSuccess = now;
     } catch (_) {
       // keep the last data; freshness turns to "No connection" after 90 s
     } finally {

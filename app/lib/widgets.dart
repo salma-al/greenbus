@@ -648,7 +648,7 @@ class DashedBorderPainter extends CustomPainter {
 /// A note or guide: a light box with an accent bulb, a bold title and muted text.
 /// Use it for explanations, so they read as help and not as data.
 class NoteBox extends StatelessWidget {
-  const NoteBox({super.key, required this.title, required this.text, this.icon = Symbols.lightbulb, this.link, this.onLink});
+  const NoteBox({super.key, required this.title, required this.text, this.icon = Symbols.lightbulb, this.link, this.onLink, this.dense = false});
   final String title;
   final String text;
   final IconData icon;
@@ -656,6 +656,9 @@ class NoteBox extends StatelessWidget {
   /// Optional link under the text, e.g. "Turn it off in My trips".
   final String? link;
   final VoidCallback? onLink;
+
+  /// A smaller note (less padding, smaller icon and text).
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -665,7 +668,7 @@ class NoteBox extends StatelessWidget {
       container: true,
       label: 'Note',
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: dense ? const EdgeInsets.fromLTRB(12, 9, 12, 9) : const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
           color: dark ? const Color(0xFF151714) : const Color(0xFFF6F7F2),
           border: Border.all(color: dark ? GB.inkLine : const Color(0xFFE6E8E1)),
@@ -675,12 +678,12 @@ class NoteBox extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 28,
-              height: 28,
+              width: dense ? 22 : 28,
+              height: dense ? 22 : 28,
               decoration: const BoxDecoration(color: GB.accent, shape: BoxShape.circle),
-              child: Icon(icon, size: 16, color: GB.ink),
+              child: Icon(icon, size: dense ? 13 : 16, color: GB.ink),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: dense ? 10 : 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,7 +693,10 @@ class NoteBox extends StatelessWidget {
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
                   ),
                   const SizedBox(height: 2),
-                  ApproxText(text, style: TextStyle(fontSize: 13, height: 1.45, color: c.muted)),
+                  ApproxText(
+                    text,
+                    style: TextStyle(fontSize: dense ? 12 : 13, height: 1.4, color: c.muted),
+                  ),
                   if (link != null)
                     Semantics(
                       link: true,

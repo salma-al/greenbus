@@ -71,7 +71,7 @@ class BusRoute {
 }
 
 class Bus {
-  Bus({required this.key, required this.routeId, required this.line, required this.point, this.heading, this.speedKmh, this.reportedAt});
+  Bus({required this.key, required this.routeId, required this.line, required this.point, this.heading, this.speedKmh, this.reportedAt, this.resting = false});
 
   factory Bus.fromJson(Map<String, dynamic> j) => Bus(
     key: j['key'] as String,
@@ -92,6 +92,13 @@ class Bus {
   final double? heading;
   final double? speedKmh;
   final String? reportedAt;
+
+  /// True when the bus has hardly moved for a few minutes (a long rest, not a brief stop).
+  final bool resting;
+
+  /// A copy with a new speed (null clears it) and resting flag.
+  Bus copyWith({required double? speedKmh, required bool resting}) =>
+      Bus(key: key, routeId: routeId, line: line, point: point, heading: heading, speedKmh: speedKmh, reportedAt: reportedAt, resting: resting);
 }
 
 class LiveData {

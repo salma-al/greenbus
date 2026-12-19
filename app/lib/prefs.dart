@@ -111,6 +111,19 @@ class Prefs extends ChangeNotifier {
   int droppedAlerts = 0; // old Minutes before alerts removed when the app updated
   bool seenPickupGuide = false;
   bool rideHomeOn = false; // Ride home is optional; off until the rider sets it up
+  bool pushOn = true; // one push when an alert fires (the rider can turn either way of being told on or off)
+  bool notifyAsked = false; // the "How do you want to be told?" popup was shown
+  bool locationAsked = false; // the first-time Location screen was answered
+  bool locationAllowed = false;
+  bool autoLogArrival = false; // log arrival at work from the phone's location (needs a work stop and location)
+
+  /// Asks the shell to switch tab (0 Home, 1 Live map, 2 Alerts, 3 Settings), e.g. from a link in a popup.
+  final ValueNotifier<int?> tabRequest = ValueNotifier(null);
+  void openSettings() => tabRequest.value = 3;
+
+  /// The Lock Screen countdown when an alert fires. Shares its switch with Settings › Lock Screen › Start when an alert fires.
+  bool get countdownOn => lockItems['autoStart'] != false;
+  void setCountdown(bool v) => setLockItem('autoStart', v);
 
   void _load() {
     themeMode = ThemeMode.values.firstWhere((m) => m.name == _sp.getString('themeMode'), orElse: () => ThemeMode.system);
@@ -125,6 +138,11 @@ class Prefs extends ChangeNotifier {
     morningDir = _sp.getString('morningDir') ?? 'go';
     eveningDir = _sp.getString('eveningDir') ?? 'back';
     rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
+    pushOn = _sp.getBool('pushOn') ?? true;
+    notifyAsked = _sp.getBool('notifyAsked') ?? false;
+    locationAsked = _sp.getBool('locationAsked') ?? false;
+    locationAllowed = _sp.getBool('locationAllowed') ?? false;
+    autoLogArrival = _sp.getBool('autoLogArrival') ?? false;
     final arrived = _sp.getString('arrivedAt');
     arrivedAt = arrived == null ? null : DateTime.tryParse(arrived);
     lockStyle = _sp.getString('lockStyle') ?? 'match';
@@ -199,6 +217,25 @@ class Prefs extends ChangeNotifier {
   void setLockStyle(String v) => _set(() => lockStyle = v, () => _sp.setString('lockStyle', v));
   void setLockItem(String k, bool v) => _set(() => lockItems[k] = v, () => _sp.setString('lockItems', jsonEncode(lockItems)));
   void setRideHome(bool on) => _set(() => rideHomeOn = on, () => _sp.setBool('rideHomeOn', on));
+  void setPush(bool v) => _set(() => pushOn = v, () => _sp.setBool('pushOn', v));
+  void markNotifyAsked() {
+    notifyAsked = true;
+    _sp.setBool('notifyAsked', true);
+  }
+
+  void setLocation(bool allow) => _set(
+    () {
+      locationAsked = true;
+      locationAllowed = allow;
+      if (!allow) autoLogArrival = false;
+    },
+    () async {
+      await _sp.setBool('locationAsked', true);
+      await _sp.setBool('locationAllowed', allow);
+      if (!allow) await _sp.setBool('autoLogArrival', false);
+    },
+  );
+  void setAutoLogArrival(bool v) => _set(() => autoLogArrival = v, () => _sp.setBool('autoLogArrival', v));
   void markPickupGuideSeen() => _set(() => seenPickupGuide = true, () => _sp.setBool('seenPickupGuide', true));
 
   void addPickup(Pickup p, {bool makeUsual = true}) => _set(() {

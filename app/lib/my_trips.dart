@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
+import 'onboarding.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
@@ -97,12 +98,14 @@ class MyTripsScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text(
-                  'Where you get off in the morning. If it is set, Bus details shows when you reach it. Leave it empty and that line is hidden.',
+                  'Where you get off in the morning. If it is set, Bus details shows when you reach it, and it marks your work area. Leave it empty and that line is hidden.',
                   style: TextStyle(fontSize: 13, height: 1.35, color: context.gb.muted),
                 ),
               ),
               const _Head('Ride home', icon: Symbols.home, 'Optional. Suggests a bus home after your work day.'),
               _RideHomeToggle(prefs: prefs),
+              const SizedBox(height: 8),
+              _AutoLogToggle(prefs: prefs),
               const SizedBox(height: 8),
               _Stepper(
                 icon: Symbols.work,
@@ -477,6 +480,67 @@ class _Stepper extends StatelessWidget {
   }
 }
 
+/// Logs the arrival at work from the phone's location, so nobody has to remember to enter it.
+class _AutoLogToggle extends StatelessWidget {
+  const _AutoLogToggle({required this.prefs});
+  final Prefs prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final needsStop = prefs.workStop == null;
+    final needsLocation = !prefs.locationAllowed;
+    final sub = needsStop
+        ? 'Set a work stop first'
+        : needsLocation
+        ? 'Needs location'
+        : 'Your arrival at work is logged for you';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(9)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Log my arrival automatically', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text(sub, style: TextStyle(fontSize: 13, color: c.muted)),
+                  ],
+                ),
+              ),
+              GbToggle(
+                value: prefs.autoLogArrival,
+                label: 'Log my arrival automatically',
+                onChanged: (v) {
+                  if (v && needsStop) return; // the hint says what is missing
+                  if (v && needsLocation) {
+                    LocationScreen.open(context);
+                    return;
+                  }
+                  prefs.setAutoLogArrival(v);
+                },
+              ),
+            ],
+          ),
+        ),
+        if (prefs.autoLogArrival) ...[
+          const SizedBox(height: 8),
+          const NoteBox(
+            dense: true,
+            title: 'How it decides',
+            text: 'You are about 3 minutes inside your work area, moving along the route towards work, and a bus has just reached your work stop. Only your first arrival each day counts.',
+            icon: Symbols.my_location,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Ride home is optional: when on, Home shows its tile.
 class _RideHomeToggle extends StatelessWidget {
   const _RideHomeToggle({required this.prefs});
@@ -496,17 +560,6 @@ class _RideHomeToggle extends StatelessWidget {
               children: [
                 const Text('Suggest a bus home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 Text('Shows the best bus home on Home', style: TextStyle(fontSize: 13, color: c.muted)),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
-            style: TextButton.styleFrom(foregroundColor: c.text, padding: const EdgeInsets.symmetric(horizontal: 8)),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Open', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                Icon(Symbols.chevron_right, size: 18),
               ],
             ),
           ),

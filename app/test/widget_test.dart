@@ -11,6 +11,7 @@ import 'package:greenbus/live_map.dart' show busDetailStops;
 import 'package:greenbus/main.dart';
 import 'package:greenbus/timeline.dart' show StopState;
 import 'package:greenbus/prefs.dart';
+import 'package:greenbus/speed.dart';
 import 'package:greenbus/widgets.dart' show ApproxText, GbToggle, clock;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,8 +48,8 @@ Map<String, dynamic> busBeforeTahrir(double metresBefore, {double speed = 30}) {
   return {'key': 'G1-07', 'routeId': g1.id, 'line': 'G1', 'lat': p.latitude, 'lng': p.longitude, 'heading': null, 'speedKmh': speed, 'reportedAt': null};
 }
 
-Future<Prefs> prefsWith({bool pickup = false}) async {
-  SharedPreferences.setMockInitialValues({});
+Future<Prefs> prefsWith({bool pickup = false, bool locationAsked = true}) async {
+  SharedPreferences.setMockInitialValues({'locationAsked': locationAsked}); // the first-time Location screen is tested on its own
   final prefs = await Prefs.open();
   // Tests run at any hour, so ride to Nasr City all day.
   prefs.setMorningDir('go');
@@ -68,6 +69,60 @@ Future<FakeApi> pumpApp(WidgetTester tester, Prefs prefs, List<Map<String, dynam
 }
 
 void main() {
+  group('rolling average speed', () {
+    Bus at(double metresNorth) => Bus.fromJson({
+      'key': 'x',
+      'routeId': '3',
+      'line': 'G1',
+      'lat': 30.0 + metresNorth / 110540,
+      'lng': 31.2,
+      'heading': null,
+      'speedKmh': null,
+      'reportedAt': null,
+    });
+    final t0 = DateTime(2026, 12, 20, 8);
+
+    test('nothing until there is a minute of history', () {
+      final s = SpeedTracker();
+      expect(s.smooth(at(0), t0).speedKmh, isNull);
+      expect(s.smooth(at(10), t0.add(const Duration(seconds: 10))).speedKmh, isNull);
+    });
+
+    test('a brief stop does not flash 0 or jump around', () {
+      final s = SpeedTracker();
+      // 30 km/h = 8.33 m/s, polled every 5 s, with a 20 s stop in the middle.
+      var m = 0.0;
+      double? last;
+      final shown = <double>[];
+      for (var i = 0; i <= 36; i++) {
+        final stopped = i >= 18 && i < 22;
+        if (!stopped) m += 8.33 * 5;
+        final b = s.smooth(at(m), t0.add(Duration(seconds: i * 5)));
+        if (b.speedKmh != null) shown.add(b.speedKmh!);
+        last = b.speedKmh;
+      }
+      expect(shown.every((v) => v > 15), isTrue); // never close to 0 during the 20 s stop
+      expect(last, closeTo(30, 6));
+    });
+
+    test('a long rest shows resting, and it moves again afterwards', () {
+      final s = SpeedTracker();
+      Bus? b;
+      for (var i = 0; i <= 40; i++) {
+        b = s.smooth(at(i % 2 == 0 ? 0 : 3), t0.add(Duration(seconds: i * 5))); // 3 m GPS wobble
+      }
+      expect(b!.resting, isTrue);
+      expect(b.speedKmh, isNull);
+      var m = 0.0;
+      for (var i = 41; i <= 80; i++) {
+        m += 40;
+        b = s.smooth(at(m), t0.add(Duration(seconds: i * 5)));
+      }
+      expect(b!.resting, isFalse);
+      expect(b.speedKmh, greaterThan(20));
+    });
+  });
+
   group('route geometry', () {
     test('snaps a point to the line and measures along it', () {
       final p = model.go.project(tahrir.point)!;
@@ -131,10 +186,10 @@ void main() {
 
   testWidgets('Home shows the next bus with ≈ and polls every 5 s', (tester) async {
     final api = await pumpApp(tester, await prefsWith(pickup: true), [busBeforeTahrir(3000)]);
-    expect(approx('Next bus in ≈6 min'), findsOneWidget);
+    expect(approx('Next bus in ≈10 min'), findsOneWidget);
     // The bus time at the stop, no walk time (allowing for a minute tick during the test).
     final times = [
-      for (final d in [5, 6, 7]) 'At Tahrir, ≈${clock(DateTime.now().add(Duration(minutes: d)))}',
+      for (final d in [9, 10, 11]) 'At Tahrir, ≈${clock(DateTime.now().add(Duration(minutes: d)))}',
     ];
     expect(find.byWidgetPredicate((w) => w is ApproxText && times.contains(w.text)), findsOneWidget);
     expect(find.textContaining('Leave', skipOffstage: false), findsNothing);
@@ -150,11 +205,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Live map'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(approx('≈4 min'), findsNWidgets(2)); // the big countdown and the stop row
-    expect(find.text('30 km/h'), findsOneWidget);
+    expect(approx('≈7 min'), findsNWidgets(2)); // the big countdown and the stop row (no average speed yet: 18 km/h assumed)
+    expect(find.textContaining('km/h'), findsNothing);
     expect(find.text('BUS'), findsOneWidget);
     expect(find.textContaining('earlier or later'), findsNothing); // no made-up range
-    expect(find.text('bus speed now'), findsOneWidget);
+    expect(find.text('avg speed'), findsNothing); // shown only once there is history to average
     expect(find.text('Your stop, Tahrir'), findsOneWidget);
     expect(find.text('G1 to Nasr City'), findsOneWidget);
     expect(find.text('G1 to October'), findsOneWidget);
@@ -263,8 +318,8 @@ void main() {
     expect(find.text('Next bus'), findsNothing);
     expect(find.text('Only between'), findsNothing);
     expect(find.text('How flexible'), findsNothing);
-    await tester.tap(find.text('15 min'));
-    await tester.pump();
+    expect(find.text('Notify me'), findsNothing); // the app decides how early; no 5/10/15/20 choice
+    expect(find.text('15 min'), findsNothing);
     final friday = find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Friday');
     await tester.ensureVisible(friday);
     await tester.pump();
@@ -276,10 +331,10 @@ void main() {
     expect((a.kind, a.value), ('at', 7 * 60));
     expect(a.days, [1, 2, 3, 4, 5, 7]);
     expect(a.timeOn(5), 7 * 60);
-    expect(a.before, 15);
+    expect(a.before, 10);
     final back = SavedAlert.fromJson(a.toJson());
     expect(back.dayTimes, a.dayTimes);
-    expect(back.before, 15);
+    expect(back.before, 10);
     expect(
       SavedAlert.fromJson({
         'kind': 'at',
@@ -396,5 +451,66 @@ void main() {
     expect(prefs.eveningDir, 'back');
     expect(prefs.tripDirection(DateTime(2026, 12, 20, 7)), 'go');
     expect(prefs.tripDirection(DateTime(2026, 12, 20, 18)), 'back');
+  });
+  testWidgets('First alert asks how to be told; neither way is forced; Settings has the same switches', (tester) async {
+    final prefs = await prefsWith(pickup: true);
+    await pumpApp(tester, prefs, []);
+    await tester.tap(find.bySemanticsLabel('Alerts').last);
+    await tester.pump();
+    await tester.tap(find.text('New alert'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1)); // the sheet slides in
+    expect(find.text('How do you want to be told?'), findsOneWidget);
+    expect(prefs.alerts.length, 1);
+    expect(prefs.countdownOn, isTrue);
+    expect(prefs.pushOn, isTrue);
+    final pushToggle = find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Push notification');
+    await tester.tap(pushToggle);
+    await tester.pump();
+    expect(prefs.pushOn, isFalse); // independent of the other one
+    expect(prefs.countdownOn, isTrue);
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('How do you want to be told?'), findsNothing);
+    expect(prefs.notifyAsked, isTrue);
+  });
+
+  testWidgets('Location screen shows once and remembers the answer', (tester) async {
+    final prefs = await prefsWith(locationAsked: false);
+    await pumpApp(tester, prefs, []);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Why we use your location'), findsOneWidget);
+    expect(find.textContaining('never sent to our servers'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.locationAsked, isTrue);
+    expect(prefs.locationAllowed, isFalse);
+    expect(find.text('Why we use your location'), findsNothing);
+  });
+
+  testWidgets('Settings: How alerts reach you, Privacy location, and the auto-log needs a work stop and location', (tester) async {
+    tester.view.physicalSize = const Size(800, 5000); // tall, so the whole list is built
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final prefs = await prefsWith(pickup: true);
+    await pumpApp(tester, prefs, []);
+    await tester.tap(find.bySemanticsLabel('Settings').last);
+    await tester.pump();
+    expect(find.text('How alerts reach you', skipOffstage: false), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Lock Screen countdown', skipOffstage: false), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Location', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('Counts down to your morning or evening stop', skipOffstage: false), findsOneWidget);
+    await tester.tap(find.text('Work day')); // opens My trips
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+    expect(find.text('Log my arrival automatically', skipOffstage: false), findsOneWidget);
+    expect(find.text('Set a work stop first', skipOffstage: false), findsOneWidget);
+    prefs.setAutoLogArrival(true); // conditions are shown once it is on
+    await tester.pump();
+    expect(find.textContaining('Only your first arrival each day counts', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('check-in window', skipOffstage: false), findsNothing);
   });
 }

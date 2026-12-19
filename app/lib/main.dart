@@ -5,6 +5,7 @@ import 'api.dart';
 import 'feed.dart';
 import 'home.dart';
 import 'live_map.dart';
+import 'onboarding.dart';
 import 'prefs.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -56,6 +57,36 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _tab = 0;
+  Prefs? _prefs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final prefs = AppScope.of(context).prefs;
+    if (_prefs == prefs) return;
+    _prefs?.tabRequest.removeListener(_onTabRequest);
+    _prefs = prefs..tabRequest.addListener(_onTabRequest);
+    // First time only: say why the app wants the phone's location.
+    if (!prefs.locationAsked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !prefs.locationAsked) LocationScreen.open(context);
+      });
+    }
+  }
+
+  void _onTabRequest() {
+    final t = _prefs?.tabRequest.value;
+    if (t == null) return;
+    _prefs!.tabRequest.value = null;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() => _tab = t);
+  }
+
+  @override
+  void dispose() {
+    _prefs?.tabRequest.removeListener(_onTabRequest);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
