@@ -82,7 +82,7 @@ void main() {
     });
     final t0 = DateTime(2026, 12, 20, 8);
 
-    test('nothing until there is a minute of history', () {
+    test('nothing until there is half a minute of history', () {
       final s = SpeedTracker();
       expect(s.smooth(at(0), t0).speedKmh, isNull);
       expect(s.smooth(at(10), t0.add(const Duration(seconds: 10))).speedKmh, isNull);

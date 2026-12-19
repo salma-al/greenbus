@@ -8,7 +8,7 @@ import 'api.dart';
 /// "0 km/h" and then "30 km/h". A bus that hasn't moved for a few minutes is "resting".
 /// The official feed's own speed (not confirmed to exist) is ignored on purpose.
 class SpeedTracker {
-  SpeedTracker({this.window = const Duration(minutes: 3), this.minSpan = const Duration(seconds: 45), this.restAfter = const Duration(seconds: 150)});
+  SpeedTracker({this.window = const Duration(minutes: 2), this.minSpan = const Duration(seconds: 30), this.restAfter = const Duration(seconds: 100)});
 
   /// How far back the average looks.
   final Duration window;
