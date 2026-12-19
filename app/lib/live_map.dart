@@ -167,19 +167,25 @@ class BusDot extends StatelessWidget {
   }
 }
 
-/// The base map. CARTO's free Positron (light) and Dark Matter (dark) styles, built from OpenStreetMap
-/// data. To change the look, change only the two names below.
-const _tileStyleLight = 'light_all';
-const _tileStyleDark = 'dark_all';
-
+/// The base map: OpenStreetMap's free tiles with a soft filter in light mode and a dark filter in dark mode.
+/// (CARTO's styles now need an API key, so they are not used.) To change the map, change only this function.
 Widget mapTiles(BuildContext context, bool dark) => TileLayer(
-  urlTemplate: 'https://{s}.basemaps.cartocdn.com/${dark ? _tileStyleDark : _tileStyleLight}/{z}/{x}/{y}{r}.png',
-  subdomains: const ['a', 'b', 'c', 'd'],
-  retinaMode: RetinaMode.isHighDensity(context),
+  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   userAgentPackageName: 'com.salmaal.greenbus',
+  tileBuilder: dark ? darkModeTileBuilder : _softTiles,
 );
 
-Widget mapAttribution() => SimpleAttributionLayer.singleLink(text: '© OpenStreetMap contributors © CARTO');
+Widget _softTiles(BuildContext context, Widget tile, TileImage image) => ColorFiltered(
+  colorFilter: const ColorFilter.matrix([
+    0.55, 0.3, 0.1, 0, 30, //
+    0.2, 0.65, 0.1, 0, 30,
+    0.2, 0.3, 0.45, 0, 30,
+    0, 0, 0, 1, 0,
+  ]),
+  child: tile,
+);
+
+Widget mapAttribution() => SimpleAttributionLayer.singleLink(text: '© OpenStreetMap contributors');
 
 class LiveMapScreen extends StatefulWidget {
   const LiveMapScreen({super.key, this.showTiles = true});
