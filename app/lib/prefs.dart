@@ -110,6 +110,8 @@ class Prefs extends ChangeNotifier {
   int droppedAlerts = 0; // old Minutes before alerts removed when the app updated
   bool seenPickupGuide = false;
   bool rideHomeOn = false; // Ride home is optional; off until the rider sets it up
+  String? signedInWith; // null until the welcome screen is answered; 'guest' | 'google' | 'facebook' | 'email'
+  bool get welcomed => signedInWith != null;
   bool pushOn = true; // one push when an alert fires (the rider can turn either way of being told on or off)
   bool notifyAsked = false; // the "How do you want to be told?" popup was shown
   bool locationAsked = false; // the first-time Location screen was answered
@@ -147,6 +149,9 @@ class Prefs extends ChangeNotifier {
       _sp.remove('usualPickup');
     }
     rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
+    signedInWith =
+        _sp.getString('signedInWith') ??
+        (_sp.containsKey('name') || _sp.containsKey('pickups') || _sp.containsKey('homeStop') ? 'guest' : null); // existing users skip the welcome
     pushOn = _sp.getBool('pushOn') ?? true;
     notifyAsked = _sp.getBool('notifyAsked') ?? false;
     locationAsked = _sp.getBool('locationAsked') ?? false;
@@ -237,6 +242,7 @@ class Prefs extends ChangeNotifier {
   void setLockStyle(String v) => _set(() => lockStyle = v, () => _sp.setString('lockStyle', v));
   void setLockItem(String k, bool v) => _set(() => lockItems[k] = v, () => _sp.setString('lockItems', jsonEncode(lockItems)));
   void setRideHome(bool on) => _set(() => rideHomeOn = on, () => _sp.setBool('rideHomeOn', on));
+  void setWelcomed(String how) => _set(() => signedInWith = how, () => _sp.setString('signedInWith', how));
   void setPush(bool v) => _set(() => pushOn = v, () => _sp.setBool('pushOn', v));
   void markNotifyAsked() {
     notifyAsked = true;

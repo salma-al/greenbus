@@ -66,10 +66,12 @@ class _ShellState extends State<Shell> {
     if (_prefs == prefs) return;
     _prefs?.tabRequest.removeListener(_onTabRequest);
     _prefs = prefs..tabRequest.addListener(_onTabRequest);
-    // First time only: say why the app wants the phone's location.
-    if (!prefs.locationAsked) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !prefs.locationAsked) LocationScreen.open(context);
+    // First launch: welcome (guest by default), then the name, then why we want the phone's location.
+    if (!prefs.welcomed || !prefs.locationAsked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        if (!prefs.welcomed) await WelcomeScreen.open(context);
+        if (mounted && !prefs.locationAsked) await LocationScreen.open(context);
       });
     }
   }

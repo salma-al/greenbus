@@ -49,7 +49,7 @@ Map<String, dynamic> busBeforeTahrir(double metresBefore, {double speed = 30}) {
 }
 
 Future<Prefs> prefsWith({bool pickup = false, bool locationAsked = true}) async {
-  SharedPreferences.setMockInitialValues({'locationAsked': locationAsked}); // the first-time Location screen is tested on its own
+  SharedPreferences.setMockInitialValues({'locationAsked': locationAsked, 'signedInWith': 'guest'}); // the first-time Location screen is tested on its own
   final prefs = await Prefs.open();
   prefs.now = () => DateTime(2026, 12, 20, 8); // a morning, so Home is the stop you board at
   // Tests run at any hour, so ride to Nasr City all day.
@@ -576,5 +576,35 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('7:10'), findsOneWidget);
+  });
+  testWidgets('First launch: continue as a guest, then name (or skip); nothing is required', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await Prefs.open();
+    expect(prefs.welcomed, isFalse);
+    await pumpApp(tester, prefs, []);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Continue as a guest'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Facebook'), findsOneWidget);
+    expect(find.text('Continue with email'), findsOneWidget);
+    expect(find.textContaining('Apple'), findsNothing); // Apple sign-in needs a paid account
+    await tester.tap(find.text('Continue as a guest'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.signedInWith, 'guest');
+    expect(find.text('What should we call you?'), findsOneWidget);
+    await tester.tap(find.text('Skip, use no name'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.name, '');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Why we use your location'), findsOneWidget); // then the location screen
+  });
+
+  test('Existing riders skip the welcome', () async {
+    SharedPreferences.setMockInitialValues({'name': 'Salma'});
+    final prefs = await Prefs.open();
+    expect(prefs.welcomed, isTrue);
+    expect(prefs.signedInWith, 'guest');
   });
 }

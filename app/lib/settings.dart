@@ -43,7 +43,7 @@ class SettingsScreen extends StatelessWidget {
               selected: prefs.themeMode,
               onSelect: prefs.setThemeMode,
             ),
-            const _Section('You', icon: Symbols.person),
+            const _Section('Account', icon: Symbols.person),
             TextFormField(
               initialValue: prefs.name,
               textCapitalization: TextCapitalization.words,
@@ -54,6 +54,30 @@ class SettingsScreen extends StatelessWidget {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(GB.radius), borderSide: BorderSide.none),
               ),
               onChanged: prefs.setName,
+            ),
+            const SizedBox(height: 8),
+            _ToggleCard(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Signed in with',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.text),
+                        ),
+                      ),
+                      Text(switch (prefs.signedInWith) {
+                        'google' => 'Google',
+                        'facebook' => 'Facebook',
+                        'email' => 'Email',
+                        _ => 'Guest',
+                      }, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.text)),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const _Section('Lock Screen', icon: Symbols.lock),
             _LockPreview(prefs: prefs),
