@@ -616,6 +616,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   _StopRow(
                     name: pick == null ? 'No stop set yet' : _capital(pick.label),
                     detail: pick == null ? 'Press and hold on the Live map where you wait' : '${prefs.line} to $dest',
+                    icon: pick != null && prefs.homeStop != null && s == 0 ? Symbols.home : Symbols.work, // Home first, then Work
                     canChange: prefs.pickups.length > 1,
                     onChange: () => setState(() => stop = (s + 1) % prefs.pickups.length),
                   ),
@@ -753,7 +754,8 @@ class _TypeTabs extends StatelessWidget {
 }
 
 class _StopRow extends StatelessWidget {
-  const _StopRow({required this.name, required this.detail, required this.canChange, required this.onChange});
+  const _StopRow({required this.name, required this.detail, required this.canChange, required this.onChange, this.icon = Symbols.place});
+  final IconData icon;
   final String name;
   final String detail;
   final bool canChange;
@@ -771,7 +773,7 @@ class _StopRow extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(color: c.block, shape: BoxShape.circle),
-            child: const Icon(Icons.place, size: 20, color: GB.accent),
+            child: Icon(icon, size: 20, color: GB.accent),
           ),
           const SizedBox(width: 12),
           Expanded(

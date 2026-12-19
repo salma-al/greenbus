@@ -79,6 +79,7 @@ class MyTripsScreen extends StatelessWidget {
               ),
               const _Head('Stops', icon: Symbols.place, 'Both are optional. A stop is a pin on the route; the road side is picked from the trip.'),
               _PickupRow(
+                icon: Symbols.home,
                 small: 'Home stop',
                 title: prefs.homeStop == null ? 'Not set' : _capital(prefs.homeStop!.label),
                 onChange: prefs.openMapToSetStop,
@@ -86,6 +87,7 @@ class MyTripsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _PickupRow(
+                icon: Symbols.work,
                 small: 'Work stop',
                 title: prefs.workStop == null ? 'Not set' : _capital(prefs.workStop!.label),
                 onChange: prefs.openMapToSetStop,
@@ -327,7 +329,8 @@ class _DirectionRow extends StatelessWidget {
 }
 
 class _PickupRow extends StatelessWidget {
-  const _PickupRow({required this.small, required this.title, this.onChange, this.onDelete});
+  const _PickupRow({required this.small, required this.title, required this.icon, this.onChange, this.onDelete});
+  final IconData icon;
   final String small;
   final String title;
   final VoidCallback? onChange;
@@ -351,7 +354,7 @@ class _PickupRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
-                child: Icon(Symbols.place, size: 20, color: c.text),
+                child: Icon(icon, size: 20, color: c.text),
               ),
               const SizedBox(width: 12),
               Expanded(
