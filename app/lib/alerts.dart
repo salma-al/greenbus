@@ -21,13 +21,9 @@ String daysLabel(List<int> days) {
   ].join(', ');
 }
 
-/// "At a time": we start watching this long before the day's time, and pick among buses
-/// arriving within [atWindow] of it. Internal only: the rider just sets a time per day.
-const atLead = 45;
-const atWindow = 20;
-
-/// When an alert starts on a weekday, in minutes since midnight.
-int alertStart(SavedAlert a, int weekday) => a.kind == 'at' ? a.timeOn(weekday) - atLead : a.from;
+/// When an alert starts on a weekday, in minutes since midnight. A Bus time alert starts its
+/// own lead time ("Notify me N min before") ahead of that day's time; nothing else is hard-coded.
+int alertStart(SavedAlert a, int weekday) => a.kind == 'at' ? a.timeOn(weekday) - a.before : a.from;
 
 /// The time shown for an alert on a weekday: the target time for "At a time", else the start.
 int alertShownTime(SavedAlert a, int weekday) => a.kind == 'at' ? a.timeOn(weekday) : a.from;
@@ -38,7 +34,7 @@ bool alertActiveNow(SavedAlert a, DateTime now) {
   if (!a.on || !a.days.contains(now.weekday)) return false;
   if (a.kind == 'at') {
     final t = a.timeOn(now.weekday);
-    return m >= t - atLead && m < t + atWindow;
+    return m >= t - a.before && m < t + a.before;
   }
   return m >= a.from && m < a.to;
 }
@@ -129,15 +125,15 @@ int usualTime(Map<int, int> dayTimes) {
   return best;
 }
 
-/// For an "At a time" alert: among buses heading to the stop, the one whose arrival is
-/// closest to [target] (minutes since midnight), within [flex] minutes. Null if none is.
-Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, [int flex = atWindow]) {
+/// For a Bus time alert: among buses heading to the stop, the one whose estimated arrival is
+/// closest to [target] (minutes since midnight). No fixed window. Null only when no bus is coming.
+Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target) {
   final nowMin = now.hour * 60 + now.minute;
   Eta? best;
   var bestGap = 1 << 30;
   for (final e in etas) {
     final gap = (nowMin + e.minutes - target).abs();
-    if (gap <= flex && gap < bestGap) {
+    if (gap < bestGap) {
       best = e;
       bestGap = gap;
     }
@@ -145,17 +141,8 @@ Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, [int flex = atWindo
   return best;
 }
 
-/// "500 m zone · Sun to Thu" or "Sun to Thu · 7:00 to 8:30".
-String alertSchedule(SavedAlert a) => switch (a.kind) {
-  'zone' => '${a.value} m zone · ${daysLabel(a.days)}',
-  'at' => '${atLabel(a)} · ${daysLabel(a.days)}',
-  _ => '${daysLabel(a.days)} · ${hhmm(a.from)} to ${hhmm(a.to)}',
-};
-
-/// "500 m zone, Sun to Thu, 7:00 to 8:30" or "Sun to Thu, 7:00 to 8:30".
-String alertRowDetail(SavedAlert a) => a.kind == 'at'
-    ? '${atLabel(a)}, ${daysLabel(a.days)}'
-    : '${a.kind == 'zone' ? '${a.value} m zone, ' : ''}${daysLabel(a.days)}, ${hhmm(a.from)} to ${hhmm(a.to)}';
+/// "500 m zone, Sun to Thu" or "Around 7:00, Sun to Thu". No hours: alerts have no hard-coded times.
+String alertRowDetail(SavedAlert a) => a.kind == 'at' ? '${atLabel(a)}, ${daysLabel(a.days)}' : '${a.value} m zone, ${daysLabel(a.days)}';
 
 class AlertsScreen extends StatelessWidget {
   const AlertsScreen({super.key});
@@ -247,6 +234,14 @@ class AlertsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
+            ],
+            if (prefs.droppedAlerts > 0) ...[
+              NoteBox(
+                title: 'Alerts changed',
+                text:
+                    'Bus time alerts now use a time for each day, so your ${prefs.droppedAlerts == 1 ? 'old Minutes before alert was' : '${prefs.droppedAlerts} old Minutes before alerts were'} removed. Make a new one with New alert.',
+              ),
+              const SizedBox(height: 12),
             ],
             if (prefs.pickups.isEmpty)
               _Note('Alerts are tied to a stop. Set one first: on the Live map, press and hold where you wait.')
@@ -531,8 +526,7 @@ class NewAlertScreen extends StatefulWidget {
 }
 
 class _NewAlertScreenState extends State<NewAlertScreen> {
-  String kind = 'time'; // 'zone', or a Bus time alert: 'time' (Next bus) / 'at' (Around a time)
-  bool around = false; // Bus time: Around a time instead of Next bus
+  String kind = 'at'; // 'zone' (Near stop) or 'at' (Bus time)
   int? stop;
   int minutes = 10;
   int metres = 500;
@@ -542,20 +536,17 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
   };
   final Set<int> atOn = {7, 1, 2, 3, 4};
   Set<int> days = {7, 1, 2, 3, 4};
-  int from = 7 * 60;
-  int to = 8 * 60 + 30;
 
   static const _titles = {
     'zone': ('Alert when a bus enters the zone', 'Get a ping when a bus comes within a set distance of your stop.'),
-    'time': ('Bus time alert', 'Get told before a bus reaches your stop.'),
-    'at': ('Bus time alert', 'Get told before a bus reaches your stop.'),
+    'at': ('Bus time alert', 'Pick the time you want a bus at your stop. We pick the closest bus each day and tell you before it arrives.'),
   };
 
   SavedAlert _atAlert(int stopIndex) {
     final on = atOn.toList()..sort();
     final times = {for (final d in on) d: atTimes[d]!};
     final usual = usualTime(times);
-    return SavedAlert(kind: 'at', pickupIndex: stopIndex, value: usual, days: on, from: usual - atLead, to: usual + atWindow, dayTimes: times, before: minutes);
+    return SavedAlert(kind: 'at', pickupIndex: stopIndex, value: usual, days: on, from: usual - minutes, to: usual + minutes, dayTimes: times, before: minutes);
   }
 
   Future<void> _pickDayTime(int day) async {
@@ -571,16 +562,6 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
         atOn.add(day);
       });
     }
-  }
-
-  Future<void> _pickTime(bool start) async {
-    final v = start ? from : to;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: v ~/ 60, minute: v % 60),
-      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
-    );
-    if (t != null) setState(() => start ? from = t.hour * 60 + t.minute : to = t.hour * 60 + t.minute);
   }
 
   @override
@@ -629,20 +610,9 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   const SizedBox(height: 8),
                   Text(summary, style: TextStyle(fontSize: 15, height: 1.4, color: c.muted)),
                   const SizedBox(height: 18),
-                  _TypeTabs(value: kind == 'zone' ? 'zone' : 'time', onChanged: (k) => setState(() => kind = k == 'zone' ? 'zone' : (around ? 'at' : 'time'))),
+                  _TypeTabs(value: kind, onChanged: (k) => setState(() => kind = k)),
                   if (kind == 'zone' && model != null && pick != null) ...[const SizedBox(height: 14), _ZoneMap(model: model, stop: pick, metres: metres)],
                   const SizedBox(height: 20),
-                  if (kind != 'zone') ...[
-                    const SectionLabel('Which bus', icon: Symbols.directions_bus),
-                    _WhichBus(
-                      around: around,
-                      onChanged: (v) => setState(() {
-                        around = v;
-                        kind = v ? 'at' : 'time';
-                      }),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
                   const SectionLabel('Your stop', icon: Symbols.place),
                   _StopRow(
                     name: pick == null ? 'No stop set yet' : _capital(pick.label),
@@ -663,34 +633,14 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     const SectionLabel('Bus at my stop around', icon: Symbols.schedule),
                     _DayTimes(times: atTimes, on: atOn, onToggle: (d) => setState(() => atOn.contains(d) ? atOn.remove(d) : atOn.add(d)), onPick: _pickDayTime),
                   ],
-                  if (kind != 'at') ...[
+                  if (kind == 'zone') ...[
                     const SizedBox(height: 20),
-                    const SectionLabel('Days and hours', icon: Symbols.calendar_today),
+                    const SectionLabel('Days', icon: Symbols.calendar_today),
                     _DayPicker(days: days, onToggle: (d) => setState(() => days.contains(d) ? days.remove(d) : days.add(d))),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Text('Only between', style: TextStyle(fontSize: 14, color: c.muted)),
-                        const Spacer(),
-                        _TimeChip(text: hhmm(from), onTap: () => _pickTime(true)),
-                        const SizedBox(width: 8),
-                        _TimeChip(text: hhmm(to), onTap: () => _pickTime(false)),
-                      ],
-                    ),
+                    const SizedBox(height: 20),
+                    const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
                   ],
                   const SizedBox(height: 20),
-                  if (kind == 'time')
-                    const NoteBox(
-                      title: 'Next bus',
-                      text: 'Every bus that comes is counted. We work out the minutes from its live speed and the usual traffic at this hour.',
-                    )
-                  else if (kind == 'at')
-                    const NoteBox(
-                      title: 'Around a time',
-                      text: 'Tap a time to change it. Each day is worked out on its own: we pick the bus expected closest to that day\'s time.',
-                    )
-                  else
-                    const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
                   const SizedBox(height: 10),
                   Text(
                     'Alerts ring once the iPhone or Android app is installed. A web page can\'t ring reliably in the background.',
@@ -723,9 +673,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                             : () {
                                 final sorted = days.toList()..sort();
                                 prefs.addAlert(
-                                  kind == 'at'
-                                      ? _atAlert(s)
-                                      : SavedAlert(kind: kind, pickupIndex: s, value: kind == 'time' ? minutes : metres, days: sorted, from: from, to: to),
+                                  kind == 'at' ? _atAlert(s) : SavedAlert(kind: 'zone', pickupIndex: s, value: metres, days: sorted, from: 0, to: 1440),
                                 );
                                 Navigator.of(context).pop();
                               },
@@ -756,7 +704,7 @@ class _TypeTabs extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
-  static const _tabs = [('zone', 'Near stop', Symbols.radar), ('time', 'Bus time', Symbols.schedule)];
+  static const _tabs = [('zone', 'Near stop', Symbols.radar), ('at', 'Bus time', Symbols.schedule)];
 
   @override
   Widget build(BuildContext context) {
@@ -951,29 +899,6 @@ class _DayPicker extends StatelessWidget {
   }
 }
 
-class _TimeChip extends StatelessWidget {
-  const _TimeChip({required this.text, required this.onTap});
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.gb;
-    return Material(
-      color: c.fill,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Text(text, style: num(16, color: c.text)),
-        ),
-      ),
-    );
-  }
-}
-
 /// Small map of the zone: the circle around the stop, on the route.
 class _ZoneMap extends StatelessWidget {
   const _ZoneMap({required this.model, required this.stop, required this.metres});
@@ -1102,57 +1027,6 @@ class _DayTimes extends StatelessWidget {
                   const SizedBox(width: 12),
                   GbToggle(value: on.contains(d), label: _names[d]!, dense: true, onChanged: (_) => onToggle(d)),
                 ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Bus time alert: Next bus or Around a time.
-class _WhichBus extends StatelessWidget {
-  const _WhichBus({required this.around, required this.onChanged});
-  final bool around;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.gb;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.pill)),
-      child: Row(
-        children: [
-          for (final (v, label) in [(false, 'Next bus'), (true, 'Around a time')])
-            Expanded(
-              child: Semantics(
-                selected: v == around,
-                button: true,
-                child: Material(
-                  color: v == around ? (dark ? GB.accent : GB.ink) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(GB.pill),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(GB.pill),
-                    onTap: () => onChanged(v),
-                    child: SizedBox(
-                      height: 40,
-                      child: Center(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: v == around ? FontWeight.w600 : FontWeight.w500,
-                            color: v == around ? (dark ? GB.ink : Colors.white) : c.text,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
         ],

@@ -52,8 +52,8 @@ class SavedAlert {
     dayTimes: {for (final e in ((j['dayTimes'] as Map?) ?? const {}).entries) int.parse(e.key as String): (e.value as num).toInt()},
   );
 
-  // 'zone' (value = metres). Bus time alerts: 'time' = Next bus (value = minutes before),
-  // 'at' = Around a time (value = the usual target time; dayTimes = each day's own time; before = minutes before).
+  // 'zone' = Near stop (value = metres, watches all day on its days).
+  // 'at' = Bus time (value = the usual target time; dayTimes = each day's own time; before = notify N min before).
   final String kind;
   final int pickupIndex;
   final int value;
@@ -108,6 +108,7 @@ class Prefs extends ChangeNotifier {
   String lockStyle = 'match'; // match | light | dark
   Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'speed': false, 'autoStart': true};
   List<SavedAlert> alerts = [];
+  int droppedAlerts = 0; // old Minutes before alerts removed when the app updated
   bool seenPickupGuide = false;
   bool rideHomeOn = false; // Ride home is optional; off until the rider sets it up
 
@@ -129,7 +130,18 @@ class Prefs extends ChangeNotifier {
     lockStyle = _sp.getString('lockStyle') ?? 'match';
     final items = _sp.getString('lockItems');
     if (items != null) lockItems = {...lockItems, ...(jsonDecode(items) as Map).cast<String, bool>()};
-    alerts = _list('alerts').map(SavedAlert.fromJson).toList();
+    final saved = _list('alerts').map(SavedAlert.fromJson).toList();
+    // Alert types changed (19 Dec): the old Minutes before alerts had no fixed bus time, so they
+    // are dropped; Near stop alerts lose their hours and watch all day on their days.
+    alerts = [
+      for (final a in saved)
+        if (a.kind == 'at')
+          a
+        else if (a.kind == 'zone')
+          SavedAlert(kind: 'zone', pickupIndex: a.pickupIndex, value: a.value, days: a.days, from: 0, to: 1440, on: a.on),
+    ];
+    droppedAlerts = saved.where((a) => a.kind == 'time').length;
+    if (droppedAlerts > 0 || saved.any((a) => a.kind == 'zone' && (a.from != 0 || a.to != 1440))) _saveAlerts();
     seenPickupGuide = _sp.getBool('seenPickupGuide') ?? false;
   }
 

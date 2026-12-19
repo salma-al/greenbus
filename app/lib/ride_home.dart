@@ -144,7 +144,12 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const NoteBox(title: 'Not using it?', text: 'Ride home is optional. Turn it off in My trips and it disappears from Home.'),
+        NoteBox(
+          title: 'Not using it?',
+          text: 'Ride home is optional. Turn it off and it disappears from Home.',
+          link: 'Turn it off in My trips',
+          onLink: () => MyTripsScreen.open(context),
+        ),
       ],
     );
   }

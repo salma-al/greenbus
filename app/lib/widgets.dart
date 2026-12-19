@@ -648,10 +648,14 @@ class DashedBorderPainter extends CustomPainter {
 /// A note or guide: a light box with an accent bulb, a bold title and muted text.
 /// Use it for explanations, so they read as help and not as data.
 class NoteBox extends StatelessWidget {
-  const NoteBox({super.key, required this.title, required this.text, this.icon = Symbols.lightbulb});
+  const NoteBox({super.key, required this.title, required this.text, this.icon = Symbols.lightbulb, this.link, this.onLink});
   final String title;
   final String text;
   final IconData icon;
+
+  /// Optional link under the text, e.g. "Turn it off in My trips".
+  final String? link;
+  final VoidCallback? onLink;
 
   @override
   Widget build(BuildContext context) {
@@ -687,6 +691,21 @@ class NoteBox extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   ApproxText(text, style: TextStyle(fontSize: 13, height: 1.45, color: c.muted)),
+                  if (link != null)
+                    Semantics(
+                      link: true,
+                      child: GestureDetector(
+                        onTap: onLink,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 2),
+                          child: Text(
+                            link!,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text, decoration: TextDecoration.underline),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

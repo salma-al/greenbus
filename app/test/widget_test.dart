@@ -236,7 +236,7 @@ void main() {
 
   testWidgets('Home shows the next alert when Ride home is off', (tester) async {
     final prefs = await prefsWith(pickup: true);
-    prefs.addAlert(SavedAlert(kind: 'time', pickupIndex: 0, value: 10, days: [1, 2, 3, 4, 5, 6, 7], from: 0, to: 1439));
+    prefs.addAlert(SavedAlert(kind: 'zone', pickupIndex: 0, value: 500, days: [1, 2, 3, 4, 5, 6, 7], from: 0, to: 1440));
     await pumpApp(tester, prefs, []);
     expect(find.text('Next alert', skipOffstage: false), findsOneWidget);
     expect(find.text('Watching', skipOffstage: false), findsOneWidget);
@@ -250,19 +250,18 @@ void main() {
     expect(find.text('Next alert', skipOffstage: false), findsNothing);
   });
 
-  testWidgets('New alert: Bus time, Around a time saves a time for each day', (tester) async {
+  testWidgets('New alert: one Bus time screen saves a time for each day', (tester) async {
     final prefs = await prefsWith(pickup: true);
     await pumpApp(tester, prefs, []);
     await tester.tap(find.bySemanticsLabel('Alerts').last);
     await tester.pump();
     await tester.tap(find.text('New alert'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
-    // Two tabs only: Near stop and Bus time (Next bus is the default mode).
+    // Two tabs only: Near stop and Bus time. Bus time is one screen, no mode switch.
     expect(find.text('Minutes before'), findsNothing);
     expect(find.text('Bus time alert'), findsOneWidget);
-    expect(find.text('Next bus'), findsWidgets);
-    await tester.tap(find.text('Around a time'));
-    await tester.pump();
+    expect(find.text('Next bus'), findsNothing);
+    expect(find.text('Only between'), findsNothing);
     expect(find.text('How flexible'), findsNothing);
     await tester.tap(find.text('15 min'));
     await tester.pump();
@@ -301,7 +300,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Alerts').last);
     await tester.pump();
     expect(find.text('Tahrir zone'), findsWidgets);
-    expect(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), findsOneWidget);
+    expect(find.text('500 m zone, Sun to Thu'), findsOneWidget);
     expect(find.textContaining('Watching G1 to Nasr City at Tahrir'), findsOneWidget); // the green banner
     await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Tahrir zone'));
     await tester.pump();
@@ -310,21 +309,22 @@ void main() {
     await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Ride home'));
     await tester.pump();
     expect(prefs.rideHomeOn, isTrue);
-    await tester.drag(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), const Offset(-120, 0));
+    await tester.drag(find.text('500 m zone, Sun to Thu'), const Offset(-120, 0));
     await tester.pump(const Duration(milliseconds: 400)); // snaps open to show Delete
     await tester.tap(find.text('Delete'));
     await tester.pump();
     expect(prefs.alerts, isEmpty);
   });
 
-  test('"At a time" picks the bus nearest the target, inside the rider\'s window', () async {
+  test('Bus time picks the bus nearest the target', () async {
     final now = DateTime(2026, 12, 20, 6, 40);
     final etas = model.etasTo(tahrir.point, Direction.go, [
       Bus.fromJson(busBeforeTahrir(6000, speed: 30)..['key'] = 'a'), // 12 min: 6:52
       Bus.fromJson(busBeforeTahrir(10000, speed: 30)..['key'] = 'b'), // 20 min: 7:00
     ]);
-    expect(pickAtTimeBus(etas, now, 7 * 60, 10)!.bus.bus.key, 'b');
-    expect(pickAtTimeBus(etas, now, 7 * 60 + 30, 5), isNull); // nothing near 7:30
+    expect(pickAtTimeBus(etas, now, 7 * 60)!.bus.bus.key, 'b');
+    expect(pickAtTimeBus(etas, now, 6 * 60 + 50)!.bus.bus.key, 'a');
+    expect(pickAtTimeBus(etas, now, 7 * 60 + 30)!.bus.bus.key, 'b'); // no fixed window: still the closest
     final prefs = await prefsWith(pickup: true);
     final alert = SavedAlert(
       kind: 'at',
@@ -338,8 +338,36 @@ void main() {
     expect(alertTitle(alert, prefs), '7:00 bus at Tahrir'); // tests ride to Nasr City both ways
     expect(alertRowDetail(alert), 'Around 7:00, Tue 7:30, Sun to Thu'); // no ± range
     expect(usualTime(alert.dayTimes), 420);
-    expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 0)), isTrue); // Tuesday: watching before 7:30
+    expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 25)), isTrue); // Tuesday 7:30, notify 10 min before
+    expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 0)), isFalse);
     expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 55)), isFalse);
+  });
+
+  test('Old "Minutes before" alerts are dropped, zone alerts lose their hours', () async {
+    SharedPreferences.setMockInitialValues({
+      'alerts': jsonEncode([
+        {
+          'kind': 'time',
+          'pickup': 0,
+          'value': 10,
+          'days': [1, 2],
+          'from': 420,
+          'to': 510,
+        },
+        {
+          'kind': 'zone',
+          'pickup': 0,
+          'value': 500,
+          'days': [1, 2],
+          'from': 420,
+          'to': 510,
+        },
+      ]),
+    });
+    final prefs = await Prefs.open();
+    expect(prefs.droppedAlerts, 1);
+    expect(prefs.alerts.single.kind, 'zone');
+    expect((prefs.alerts.single.from, prefs.alerts.single.to), (0, 1440));
   });
 
   test('Bus details: times to the next stops, your stop and your work stop', () async {
