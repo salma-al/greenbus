@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
 import 'prefs.dart';
+import 'ride_home.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -249,9 +250,8 @@ class AlertsScreen extends StatelessWidget {
             ],
             if (prefs.pickups.isEmpty)
               _Note('Alerts are tied to a stop. Set one first: on the Live map, press and hold where you wait.')
-            else if (prefs.alerts.isEmpty)
-              _Note('No alerts yet. Make one for your morning bus with New alert.')
             else ...[
+              if (prefs.alerts.isEmpty) ...[_Note('No alerts yet. Make one for your morning bus with New alert.'), const SizedBox(height: 12)],
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: ColoredBox(
@@ -266,24 +266,22 @@ class AlertsScreen extends StatelessWidget {
                             name: alertTitle(prefs.alerts[i], prefs),
                             onDelete: () => prefs.removeAlert(i),
                             background: c.fill,
-                            child: _AlertRow(
-                              alert: prefs.alerts[i],
-                              prefs: prefs,
-                              divider: i < prefs.alerts.length - 1,
-                              onToggle: (v) => prefs.toggleAlert(i, v),
-                            ),
+                            child: _AlertRow(alert: prefs.alerts[i], prefs: prefs, divider: true, onToggle: (v) => prefs.toggleAlert(i, v)),
                           ),
+                        _RideHomeRow(prefs: prefs),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                'Swipe an alert left to delete it.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: c.muted),
-              ),
+              if (prefs.alerts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Swipe an alert left to delete it.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: c.muted),
+                ),
+              ],
             ],
             const SizedBox(height: 14),
             Text(
@@ -313,6 +311,72 @@ class _Note extends StatelessWidget {
       style: TextStyle(fontSize: 15, height: 1.4, color: context.gb.muted),
     ),
   );
+}
+
+/// Ride home in the Alerts list: tap the text to open Ride home; the toggle turns it on or off.
+class _RideHomeRow extends StatelessWidget {
+  const _RideHomeRow({required this.prefs});
+  final Prefs prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    String? from;
+    for (final p in prefs.pickups) {
+      if (p.direction == prefs.eveningDir) from ??= p.label;
+    }
+    final on = prefs.rideHomeOn;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: 'Open Ride home',
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
+                        child: Icon(Symbols.home, size: 20, color: on ? c.text : c.muted),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Ride home',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: on ? c.text : c.muted),
+                            ),
+                            Text(
+                              from == null ? 'After your work day' : 'After your work day, from $from',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GbToggle(value: on, label: 'Ride home', onChanged: prefs.setRideHome, dense: true),
+        ],
+      ),
+    );
+  }
 }
 
 class _AlertRow extends StatelessWidget {

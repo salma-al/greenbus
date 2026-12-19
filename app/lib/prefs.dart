@@ -98,6 +98,7 @@ class Prefs extends ChangeNotifier {
   String name = '';
   String line = 'G1';
   List<Pickup> pickups = [];
+  Pickup? workStop; // optional: where the rider gets off in the morning (Bus details shows when they reach it)
   int usualPickup = 0;
   int workdayMinutes = 9 * 60;
   bool workdaySet = false; // false until the rider picks their work day (Ride home asks for it)
@@ -116,6 +117,8 @@ class Prefs extends ChangeNotifier {
     line = _sp.getString('line') ?? 'G1';
     pickups = _list('pickups').map(Pickup.fromJson).toList();
     usualPickup = _sp.getInt('usualPickup') ?? 0;
+    final work = _sp.getString('workStop');
+    workStop = work == null ? null : Pickup.fromJson(jsonDecode(work) as Map<String, dynamic>);
     workdayMinutes = _sp.getInt('workdayMinutes') ?? 9 * 60;
     workdaySet = _sp.containsKey('workdayMinutes');
     morningDir = _sp.getString('morningDir') ?? 'go';
@@ -197,6 +200,14 @@ class Prefs extends ChangeNotifier {
   }, _savePickups);
 
   void setUsualPickup(int i) => _set(() => usualPickup = i, _savePickups);
+
+  void setWorkStop(Pickup? p) => _set(() => workStop = p, () async {
+    if (p == null) {
+      await _sp.remove('workStop');
+    } else {
+      await _sp.setString('workStop', jsonEncode(p.toJson()));
+    }
+  });
 
   void addAlert(SavedAlert a) => _set(() => alerts.add(a), _saveAlerts);
   void toggleAlert(int i, bool on) => _set(() => alerts[i].on = on, _saveAlerts);

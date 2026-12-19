@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'alerts.dart';
 import 'api.dart';
 import 'feed.dart';
 import 'geo.dart';
@@ -300,6 +301,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 Navigator.of(sheetContext).pop();
               },
             ),
+            const SizedBox(height: 8),
+            PrimaryButton(
+              label: 'Set as my work stop',
+              secondary: true,
+              onTap: () {
+                prefs.setWorkStop(Pickup(label: label, point: p.point, direction: direction.name));
+                Navigator.of(sheetContext).pop();
+              },
+            ),
           ],
         );
       },
@@ -495,7 +505,56 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-/// Bus details: where it is, how fresh, when it reaches your pickup.
+/// One row of the Bus details timeline: a stop and when this bus reaches it (null = already passed).
+typedef StopTime = ({String name, DateTime? at, StopState state});
+
+/// Estimated clock time this bus reaches a point [along] metres down its line.
+DateTime _arrival(PlacedBus p, double along, DateTime now) {
+  final speed = (p.bus.speedKmh != null && p.bus.speedKmh! >= 8) ? p.bus.speedKmh! : fallbackSpeedKmh;
+  final minutes = math.max(0.0, along - p.projection.along) / (speed * 1000 / 60);
+  return now.add(Duration(seconds: (minutes * 60).round()));
+}
+
+/// The stops this bus will reach, with times from its ETA along the route: the last passed stop,
+/// the next two before your stop, your stop, and (if set and ahead) your work stop, with the stops
+/// in between collapsed into "N more stops".
+({DateTime? stop, DateTime? work, List<StopTime> rows}) busDetailStops(RouteModel m, PlacedBus p, Pickup? pickup, Pickup? workStop, DateTime now) {
+  final line = m.line(p.direction);
+  final busAt = p.projection.along;
+  final stopAt = pickup != null && pickup.direction == p.direction.name ? line.project(pickup.point)?.along : null;
+  final rows = <StopTime>[];
+  if (stopAt == null || stopAt < busAt - 30) return (stop: null, work: null, rows: rows);
+  final workAt = workStop != null && workStop.direction == p.direction.name ? line.project(workStop.point)?.along : null;
+  final hasWork = workAt != null && workAt > stopAt + 150;
+  final landmarks = m.landmarks(p.direction);
+  (Station, double)? passed;
+  final before = <(Station, double)>[];
+  var between = 0;
+  for (final l in landmarks) {
+    if (l.$2 <= busAt) {
+      passed = l;
+    } else if (l.$2 < stopAt - 150) {
+      before.add(l);
+    } else if (hasWork && l.$2 > stopAt + 150 && l.$2 < workAt - 150) {
+      between++;
+    }
+  }
+  if (passed != null) rows.add((name: stationLabel(passed.$1), at: null, state: StopState.passed));
+  for (final l in before.length > 2 ? before.sublist(before.length - 2) : before) {
+    rows.add((name: stationLabel(l.$1), at: _arrival(p, l.$2, now), state: StopState.next));
+  }
+  final stopTime = _arrival(p, stopAt, now);
+  rows.add((name: 'Your stop, ${pickup!.label}', at: stopTime, state: StopState.pickup));
+  DateTime? workTime;
+  if (hasWork) {
+    if (between > 0) rows.add((name: '$between more stop${between == 1 ? '' : 's'}', at: null, state: StopState.more));
+    workTime = _arrival(p, workAt, now);
+    rows.add((name: '${workStop!.label}, your work stop', at: workTime, state: StopState.work));
+  }
+  return (stop: stopTime, work: workTime, rows: rows);
+}
+
+/// Bus details: where it is, when it reaches your stop and the stops after, and your work stop if set.
 Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) {
   final scope = AppScope.of(context);
   return showGbSheet(
@@ -505,42 +564,141 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
       return ListenableBuilder(
         listenable: Listenable.merge([scope.feed, scope.prefs]),
         builder: (context, _) {
+          final c = context.gb;
+          final light = Theme.of(context).brightness == Brightness.light;
           final near = model.nearestStation(p.bus.point);
-          final pickup = scope.prefs.pickup;
-          Eta? eta;
-          if (pickup != null) {
-            for (final e in model.etasTo(pickup.point, p.direction, scope.feed.buses)) {
-              if (e.bus.bus.key == p.bus.key) eta = e;
-            }
-          }
+          final prefs = scope.prefs;
+          final pickup = prefs.pickups.where((x) => x.direction == p.direction.name).firstOrNull;
+          final now = DateTime.now();
+          final d = busDetailStops(model, p, pickup, prefs.workStop, now);
           final speed = p.bus.speedKmh;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '${near == null ? 'On the route' : 'Now at ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
-                style: const TextStyle(fontSize: 17),
+          final colors = TimelineColors(
+            bg: c.page,
+            fg: c.text,
+            muted: c.muted,
+            solid: light ? GB.ink : GB.accent,
+            dash: light ? const Color(0xFFC9CCC4) : GB.inkLine,
+            ring: light ? GB.ink : Colors.white,
+            light: light,
+            targetStop: true,
+          );
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.72),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${near == null ? 'On the route' : 'Now at ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
+                    style: const TextStyle(fontSize: 17),
+                  ),
+                  const SizedBox(height: 8),
+                  const Align(alignment: Alignment.centerLeft, child: FreshnessPill()),
+                  const SizedBox(height: 18),
+                  if (d.stop == null)
+                    Text(
+                      pickup == null ? 'Set a stop to see when it reaches you' : 'This bus has passed your stop',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: c.text),
+                    )
+                  else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('At your stop in', style: TextStyle(fontSize: 15, color: c.muted)),
+                              ApproxText('≈${d.stop!.difference(now).inMinutes} min', style: num(52, weight: FontWeight.w500, height: 1)),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: ApproxText('${pickup!.label} ≈${clock(d.stop!)}', style: num(15)),
+                        ),
+                      ],
+                    ),
+                    if (d.work != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(GB.radius)),
+                        child: Row(
+                          children: [
+                            const Icon(Symbols.work, size: 18),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'You reach '),
+                                    TextSpan(
+                                      text: prefs.workStop!.label,
+                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                            ),
+                            ApproxText('≈${clock(d.work!)}', style: num(17)),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Text(
+                      'NEXT STOPS',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.7, color: c.muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Semantics(
+                      label: 'Next stops',
+                      container: true,
+                      child: StopTimeline(
+                        colors: colors,
+                        children: [
+                          for (final (i, r) in d.rows.indexed)
+                            StopRow(
+                              name: r.name,
+                              trailing: r.state == StopState.passed ? 'passed' : (r.at == null ? '' : '≈${clock(r.at!)}'),
+                              state: r.state,
+                              above: i == 0
+                                  ? TimelineLine.none
+                                  : (r.state == StopState.more || d.rows[i - 1].state == StopState.more ? TimelineLine.dashed : TimelineLine.solid),
+                              below: i == d.rows.length - 1
+                                  ? TimelineLine.none
+                                  : (r.state == StopState.more || d.rows[i + 1].state == StopState.more ? TimelineLine.dashed : TimelineLine.solid),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  PrimaryButton(
+                    label: 'Alert me before it arrives',
+                    onTap: prefs.pickups.isEmpty
+                        ? null
+                        : () {
+                            Navigator.of(sheetContext).pop();
+                            showNewAlert(context, prefs);
+                          },
+                  ),
+                  const SizedBox(height: 8),
+                  PrimaryButton(
+                    label: 'Follow on Lock Screen',
+                    secondary: true,
+                    onTap: () =>
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(const SnackBar(content: Text('Following on the Lock Screen works in the iPhone and Android app.'))),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              const Align(alignment: Alignment.centerLeft, child: FreshnessPill()),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.radius)),
-                child: eta == null
-                    ? Text(
-                        pickup == null ? 'Set a stop to see when it reaches you' : 'This bus has passed your stop or goes the other way',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: GB.ink),
-                      )
-                    : ApproxText('At your stop in ≈${eta.minutes} min', style: num(21, color: GB.ink)),
-              ),
-              const SizedBox(height: 14),
-              const NoteBox(
-                title: 'Coming with the phone app',
-                text: 'Alerts and following a bus on the Lock Screen will work in the iPhone and Android app.',
-                icon: Symbols.phone_iphone,
-              ),
-            ],
+            ),
           );
         },
       );

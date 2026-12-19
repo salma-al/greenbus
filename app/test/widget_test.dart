@@ -7,7 +7,9 @@ import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
 import 'package:greenbus/feed.dart';
 import 'package:greenbus/geo.dart';
+import 'package:greenbus/live_map.dart' show busDetailStops;
 import 'package:greenbus/main.dart';
+import 'package:greenbus/timeline.dart' show StopState;
 import 'package:greenbus/prefs.dart';
 import 'package:greenbus/widgets.dart' show ApproxText, GbToggle, clock;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -175,7 +177,8 @@ void main() {
     expect(find.text('at Kasr El Aini'), findsOneWidget);
     await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Speed'));
     await tester.pump();
-    expect(find.text('at Kasr El Aini   31 km/h'), findsOneWidget);
+    expect(find.text('at Kasr El Aini · 31 km/h'), findsOneWidget); // a dot between the two
+    expect(approx('Your stop ≈7:56'), findsOneWidget); // under it, not by the timeline (no stop set here)
     await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Stops on the way'));
     await tester.pump();
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Bus progress towards your stop'), findsNothing);
@@ -240,7 +243,10 @@ void main() {
     expect(find.text('Active alerts', skipOffstage: false), findsNothing); // the card is gone; Alerts has the list
     prefs.setRideHome(true); // Ride home wins the tile
     await tester.pump();
-    expect(find.text('Ride home', skipOffstage: false), findsOneWidget);
+    expect(find.text('Set work day', skipOffstage: false), findsOneWidget); // work day never set
+    prefs.setWorkday(9 * 60);
+    await tester.pump();
+    expect(find.text('Set work day', skipOffstage: false), findsNothing);
     expect(find.text('Next alert', skipOffstage: false), findsNothing);
   });
 
@@ -297,9 +303,13 @@ void main() {
     expect(find.text('Tahrir zone'), findsWidgets);
     expect(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), findsOneWidget);
     expect(find.textContaining('Watching G1 to Nasr City at Tahrir'), findsOneWidget); // the green banner
-    await tester.tap(find.byType(GbToggle));
+    await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Tahrir zone'));
     await tester.pump();
     expect(prefs.alerts.single.on, isFalse);
+    // Ride home sits in the list too: its toggle turns it on, its text opens it.
+    await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Ride home'));
+    await tester.pump();
+    expect(prefs.rideHomeOn, isTrue);
     await tester.drag(find.text('500 m zone, Sun to Thu, 7:00 to 8:30'), const Offset(-120, 0));
     await tester.pump(const Duration(milliseconds: 400)); // snaps open to show Delete
     await tester.tap(find.text('Delete'));
@@ -330,6 +340,24 @@ void main() {
     expect(usualTime(alert.dayTimes), 420);
     expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 0)), isTrue); // Tuesday: watching before 7:30
     expect(alertActiveNow(alert, DateTime(2026, 12, 22, 7, 55)), isFalse);
+  });
+
+  test('Bus details: times to the next stops, your stop and your work stop', () async {
+    final now = DateTime(2026, 12, 20, 7, 50);
+    final placed = model.place(Bus.fromJson(busBeforeTahrir(3000, speed: 30)))!;
+    final stations = model.landmarks(Direction.go);
+    final tahrirAt = model.line(Direction.go).project(tahrir.point)!.along;
+    final far = stations.lastWhere((l) => l.$2 > tahrirAt + 3000);
+    final work = Pickup(label: stationLabel(far.$1), point: far.$1.point, direction: 'go');
+    final stop = Pickup(label: 'Tahrir', point: tahrir.point, direction: 'go');
+    final d = busDetailStops(model, placed, stop, work, now);
+    expect(d.stop!.difference(now).inMinutes, 6); // 3 km at 30 km/h
+    expect(d.work!.isAfter(d.stop!), isTrue);
+    expect(d.rows.firstWhere((r) => r.state == StopState.pickup).name, 'Your stop, Tahrir');
+    expect(d.rows.last.name, '${work.label}, your work stop');
+    final none = busDetailStops(model, placed, stop, null, now);
+    expect(none.work, isNull); // no work stop: that line is hidden
+    expect(none.rows.last.state, StopState.pickup);
   });
 
   test('picking a line fills in the usual directions', () async {

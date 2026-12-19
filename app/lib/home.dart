@@ -108,7 +108,7 @@ class HomeScreen extends StatelessWidget {
                     ? _Tile(
                         icon: Symbols.home,
                         small: 'Ride home',
-                        big: finish == null ? 'Set' : '≈${clock(finish)}',
+                        big: !prefs.workdaySet ? 'Set work day' : (finish == null ? 'Set' : '≈${clock(finish)}'),
                         background: c.block,
                         bigColor: GB.accent,
                         smallColor: GB.mutedOnInk,
@@ -445,7 +445,14 @@ class _Tile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  ApproxText(big, style: num(26, color: bigColor, height: 1.1)),
+                  Flexible(
+                    child: ApproxText(
+                      big,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: num(big.length > 8 ? 20 : 26, color: bigColor, height: 1.1),
+                    ),
+                  ),
                   if (suffix != null) ...[
                     const SizedBox(width: 6),
                     Flexible(

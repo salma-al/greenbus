@@ -95,13 +95,14 @@ class SettingsScreen extends StatelessWidget {
                     ('Morning', 'To ${dest(prefs.morningDir)}', Symbols.wb_sunny),
                     ('Evening', 'To ${dest(prefs.eveningDir)}', Symbols.nights_stay),
                     ('Stops', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label).join(', '), Symbols.place),
-                    ('Work day', workdayLabel(prefs.workdayMinutes), Symbols.work),
+                    ('Work stop', prefs.workStop?.label ?? 'Not set', Symbols.work),
+                    ('Work day', workdayLabel(prefs.workdayMinutes), Symbols.schedule),
                   ].indexed)
                     _TripRow(
                       icon: row.$3,
                       label: row.$1,
                       value: row.$2,
-                      last: i == 4,
+                      last: i == 5,
                       onTap: () => MyTripsScreen.open(context, onOpenMap: _openMap(context)),
                     ),
                 ],
@@ -405,18 +406,29 @@ class LockCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               ApproxText('≈4 min', style: num(34, color: fg, height: 1)),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  [if (where) 'at Kasr El Aini', if (speed) '31 km/h'].join('   '),
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: num(13, weight: FontWeight.w400, color: muted),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (where || speed)
+                      Text(
+                        [if (where) 'at Kasr El Aini', if (speed) '31 km/h'].join(' · '),
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: num(13, weight: FontWeight.w400, color: muted),
+                      ),
+                    ApproxText(
+                      '$stop ≈7:56',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: num(13, weight: FontWeight.w600, color: fg),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -432,11 +444,6 @@ class LockCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: ApproxText('$stop ≈7:56', style: TextStyle(fontSize: 11, color: muted)),
-          ),
         ],
       ),
     );

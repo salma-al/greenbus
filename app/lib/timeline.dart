@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'theme.dart';
 import 'widgets.dart';
 
 /// The one stop timeline, shared by the Live map card and the Lock Screen card:
 /// the bus (BUS tag), the next stops, then your stop.
-enum StopState { passed, bus, more, next, pickup }
+enum StopState { passed, bus, more, next, pickup, work }
 
 enum TimelineLine { none, solid, dashed }
 
@@ -127,6 +128,12 @@ class StopRow extends StatelessWidget {
           border: Border.all(color: p.muted, width: 1.5),
         ),
       ),
+      StopState.work => Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(color: p.ring, shape: BoxShape.circle),
+        child: Icon(Symbols.work, size: 11, color: p.bg),
+      ),
       StopState.pickup =>
         p.targetStop
             ? Container(
@@ -152,7 +159,7 @@ class StopRow extends StatelessWidget {
                 ),
               ),
     };
-    final strong = state == StopState.bus || state == StopState.pickup;
+    final strong = state == StopState.bus || state == StopState.pickup || state == StopState.work;
     final dim = state == StopState.passed || state == StopState.more;
     return SizedBox(
       height: 30,
@@ -195,7 +202,7 @@ class StopRow extends StatelessWidget {
           const SizedBox(width: 8),
           ApproxText(
             trailing,
-            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == StopState.pickup ? p.fg : p.muted),
+            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == StopState.pickup || state == StopState.work ? p.fg : p.muted),
           ),
         ],
       ),

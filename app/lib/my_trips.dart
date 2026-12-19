@@ -88,6 +88,19 @@ class MyTripsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
+              _PickupRow(
+                small: 'Work stop (optional)',
+                title: prefs.workStop == null ? 'Not set' : _capital(prefs.workStop!.label),
+                onChange: onOpenMap,
+                onDelete: prefs.workStop == null ? null : () => prefs.setWorkStop(null),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Text(
+                  'Where you get off in the morning. If it is set, Bus details shows when you reach it. Leave it empty and that line is hidden.',
+                  style: TextStyle(fontSize: 13, height: 1.35, color: context.gb.muted),
+                ),
+              ),
               const _Head('Ride home', icon: Symbols.home, 'Optional. Suggests a bus home after your work day.'),
               _RideHomeToggle(prefs: prefs),
               const SizedBox(height: 8),
@@ -483,6 +496,17 @@ class _RideHomeToggle extends StatelessWidget {
               children: [
                 const Text('Suggest a bus home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 Text('Shows the best bus home on Home', style: TextStyle(fontSize: 13, color: c.muted)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RideHomeScreen())),
+            style: TextButton.styleFrom(foregroundColor: c.text, padding: const EdgeInsets.symmetric(horizontal: 8)),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Open', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                Icon(Symbols.chevron_right, size: 18),
               ],
             ),
           ),
