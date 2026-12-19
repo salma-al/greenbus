@@ -336,6 +336,9 @@ class _TimeWheelState extends State<_TimeWheel> {
   }
 }
 
+/// Facebook sign-in is hidden until it really works (needs a Facebook developer app and a privacy policy page).
+const _facebookReady = false;
+
 /// First launch: how to start. Everything is optional; a guest gets the whole app and keeps data on the phone.
 /// Google, Facebook and email sign-in switch on once the account service is set up (no Apple sign-in: it needs a paid account).
 class WelcomeScreen extends StatelessWidget {
@@ -448,20 +451,21 @@ class WelcomeScreen extends StatelessWidget {
                 label: 'Continue with Google',
                 onTap: viaGoogle,
               ),
-              option(
-                mark: Container(
-                  width: 22,
-                  height: 22,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: Color(0xFF1877F2), shape: BoxShape.circle),
-                  child: const Text(
-                    'f',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, height: 1.1),
+              if (_facebookReady)
+                option(
+                  mark: Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: Color(0xFF1877F2), shape: BoxShape.circle),
+                    child: const Text(
+                      'f',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, height: 1.1),
+                    ),
                   ),
+                  label: 'Continue with Facebook',
+                  onTap: () => notYet('Facebook'),
                 ),
-                label: 'Continue with Facebook',
-                onTap: () => notYet('Facebook'),
-              ),
               option(
                 mark: const Icon(Symbols.mail, size: 20),
                 label: 'Email me a sign-in link',
