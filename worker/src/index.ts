@@ -53,15 +53,21 @@ async function cached(request: Request, ctx: ExecutionContext, make: () => Promi
   return res;
 }
 
+/** The station the bus says it is heading to (kept as text; ids may be numbers). */
+function nextStationId(raw: Record<string, unknown>): string | null {
+  const v = raw["nextStationId"];
+  return v === undefined || v === null ? null : String(v);
+}
+
 export async function logPositions(db: D1Database, snap: Snapshot | null, error: string | null, now: number): Promise<number> {
   const buses: Bus[] = snap && !snap.stale ? busesOf(snap.trips) : [];
   const statements = buses.map((b) =>
     db
       .prepare(
-        `INSERT INTO positions (observed_at, reported_at, route_id, line, bus_key, lat, lng, heading, speed_kmh, raw)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO positions (observed_at, reported_at, route_id, line, bus_key, lat, lng, heading, speed_kmh, bus_num, go, next_station_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(snap!.fetchedAt, b.reportedAt, b.routeId, b.line, b.key, b.lat, b.lng, b.heading, b.speedKmh, JSON.stringify(b.raw)),
+      .bind(snap!.fetchedAt, b.reportedAt, b.routeId, b.line, b.key, b.lat, b.lng, b.heading, b.speedKmh, b.busNum, b.go, nextStationId(b.raw)),
   );
   statements.push(
     db
