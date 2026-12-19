@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'auth.dart';
 import 'logo.dart';
 import 'onboarding.dart';
 import 'prefs.dart';
@@ -171,8 +172,22 @@ class AccountScreen extends StatelessWidget {
             label: 'Delete everything',
             onTap: () async {
               Navigator.of(sheet).pop();
-              await AppScope.of(context).auth.signOut();
+              final auth = AppScope.of(context).auth;
+              var accountGone = true;
+              try {
+                accountGone = await auth.deleteAccount();
+              } on AuthProblem {
+                accountGone = false;
+              }
+              await auth.signOut();
               await prefs.deleteAllData();
+              if (!accountGone && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Your data on this phone is deleted. To delete your sign-in account too, sign in again and repeat Delete my data.'),
+                  ),
+                );
+              }
               if (context.mounted) Navigator.of(context).pop();
             },
           ),

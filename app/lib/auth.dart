@@ -30,6 +30,9 @@ abstract class AuthService {
   Future<SignedIn?> completeEmailLink();
 
   Future<void> signOut();
+
+  /// Deletes the sign-in account itself (not only this phone's data). Returns false if it needs a fresh sign-in first.
+  Future<bool> deleteAccount();
 }
 
 /// Sign-in is not available (tests, or a build without Firebase).
@@ -43,6 +46,8 @@ class NoAuth implements AuthService {
   Future<SignedIn?> completeEmailLink() async => null;
   @override
   Future<void> signOut() async {}
+  @override
+  Future<bool> deleteAccount() async => true;
 }
 
 /// Firebase Authentication (web). Google needs "Google" enabled under Authentication > Sign-in method;
@@ -115,4 +120,17 @@ class FirebaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() => _auth.signOut();
+
+  @override
+  Future<bool> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) return true;
+    try {
+      await user.delete();
+      return true;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') return false;
+      throw AuthProblem(_explain(e));
+    }
+  }
 }
