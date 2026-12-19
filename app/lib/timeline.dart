@@ -20,6 +20,7 @@ class TimelineColors {
     required this.ring,
     required this.light,
     this.targetStop = false,
+    this.busHalo = true,
   });
 
   /// The card's background, used inside hollow dots.
@@ -38,6 +39,9 @@ class TimelineColors {
   /// Your stop drawn as a filled target (Lock Screen card) instead of a hollow ring.
   final bool targetStop;
 
+  /// A soft accent glow around the bus dot (Live map), none on the Lock Screen card.
+  final bool busHalo;
+
   /// The light Lock Screen card.
   static const lockLight = TimelineColors(
     bg: Colors.white,
@@ -48,6 +52,7 @@ class TimelineColors {
     ring: GB.ink,
     light: true,
     targetStop: true,
+    busHalo: false,
   );
 
   /// The dark Lock Screen card.
@@ -60,6 +65,7 @@ class TimelineColors {
     ring: Colors.white,
     light: false,
     targetStop: true,
+    busHalo: false,
   );
 }
 
@@ -108,7 +114,7 @@ class StopRow extends StatelessWidget {
           color: GB.accent,
           shape: BoxShape.circle,
           border: p.light ? Border.all(color: GB.ink, width: 2) : null,
-          boxShadow: p.targetStop ? null : [BoxShadow(color: GB.accent.withValues(alpha: p.light ? 0.35 : 0.2), spreadRadius: 4)],
+          boxShadow: !p.busHalo ? null : [BoxShadow(color: GB.accent.withValues(alpha: p.light ? 0.35 : 0.2), spreadRadius: 4)],
         ),
       ),
       StopState.more => const SizedBox(width: 8, height: 8),

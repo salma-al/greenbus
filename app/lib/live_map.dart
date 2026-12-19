@@ -563,5 +563,5 @@ class _SheetPalette {
   Color get solid => light ? GB.ink : GB.accent; // line behind the bus, passed dots
   Color get dash => light ? const Color(0xFFC9CCC4) : GB.inkLine;
   Color get ring => light ? GB.ink : Colors.white; // the stop's ring
-  TimelineColors get timeline => TimelineColors(bg: bg, fg: fg, muted: muted, solid: solid, dash: dash, ring: ring, light: light);
+  TimelineColors get timeline => TimelineColors(bg: bg, fg: fg, muted: muted, solid: solid, dash: dash, ring: ring, light: light, targetStop: light);
 }
