@@ -476,19 +476,10 @@ class _DirectionSheet extends StatelessWidget {
     ];
     return [
       Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${m.route.line} buses now', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text('Set your stop to see which one is yours.', style: muted),
-              ],
-            ),
+            child: Text('${m.route.line} buses now', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           ),
-          const SizedBox(width: 10),
           Semantics(
             button: true,
             label: 'Set my stop',
@@ -496,13 +487,19 @@ class _DirectionSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(GB.pill),
               onTap: onSetStop,
               child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
-                child: const Text(
-                  'Set my stop',
-                  style: TextStyle(color: GB.ink, fontWeight: FontWeight.w600),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Symbols.location_on, size: 16, color: GB.ink),
+                    SizedBox(width: 4),
+                    Text(
+                      'Set my stop',
+                      style: TextStyle(color: GB.ink, fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -517,7 +514,7 @@ class _DirectionSheet extends StatelessWidget {
         )
       else
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 220),
+          constraints: const BoxConstraints(maxHeight: 280),
           child: ListView(
             shrinkWrap: true,
             padding: EdgeInsets.zero,
