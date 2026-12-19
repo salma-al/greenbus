@@ -52,6 +52,8 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
         ),
         const SizedBox(height: 6),
         Text('Buses home, timed to the end of your work day.', style: TextStyle(fontSize: 15, color: c.muted)),
+        const SizedBox(height: 14),
+        const _OptionalNote(),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
@@ -143,8 +145,6 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        const _OptionalNote(),
       ],
     );
   }
@@ -177,6 +177,8 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text('Buses home, timed to the end of your work day.', style: TextStyle(fontSize: 15, color: c.muted)),
+                const SizedBox(height: 14),
+                const _OptionalNote(),
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -248,8 +250,6 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                const _OptionalNote(),
               ],
             );
           },
