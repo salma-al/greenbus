@@ -8,8 +8,9 @@
 // A cron trigger runs once a minute and logs bus positions to D1 during service hours.
 
 import { busesOf, toRoute, type Bus, type Snapshot } from "./greenbus";
-import { inServiceHours } from "./serviceHours";
+import { cairoMinutes, inServiceHours } from "./serviceHours";
 import { MIN_INTERVAL_MS } from "./config";
+import { rollupOldestDay } from "./rollup";
 
 export { Upstream } from "./upstream";
 
@@ -127,6 +128,9 @@ export default {
   },
 
   async scheduled(controller, env, ctx): Promise<void> {
+    // 03:00-03:59 Cairo (outside service hours): fold one old day into station_hops per run.
+    const cairoHour = Math.floor(cairoMinutes(new Date(controller.scheduledTime)) / 60);
+    if (cairoHour === 3) ctx.waitUntil(rollupOldestDay(env.DB, Date.now()).catch(() => 0));
     if (!inServiceHours(new Date(controller.scheduledTime), env.SERVICE_START, env.SERVICE_END)) return;
     const now = Date.now();
     let snap: Snapshot | null = null;
