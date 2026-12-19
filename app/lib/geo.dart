@@ -184,7 +184,7 @@ class RouteModel {
     return list;
   }
 
-  /// The station closest to a point, for names like "near Tahrir".
+  /// The station closest to a point, for plain stop names like "Tahrir".
   Station? nearestStation(LatLng p) {
     Station? best;
     var bestD = double.infinity;

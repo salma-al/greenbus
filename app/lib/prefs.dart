@@ -4,9 +4,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Stop names are plain ("Tahrir", never "near Tahrir"); older saved labels are cleaned up.
+String plainStopName(String label) => label.startsWith('near ') ? label.substring(5) : label;
+
 /// A place where the rider waits. Buses stop anywhere, so this is a pin on the route, not a stop.
 class Pickup {
-  Pickup({required this.label, required this.point, this.direction = 'go'});
+  Pickup({required String label, required this.point, this.direction = 'go'}) : label = plainStopName(label);
 
   factory Pickup.fromJson(Map<String, dynamic> j) => Pickup(
     label: j['label'] as String,
@@ -14,7 +17,7 @@ class Pickup {
     direction: (j['direction'] as String?) ?? 'go',
   );
 
-  final String label; // e.g. "near Tahrir"
+  final String label; // a plain stop name, e.g. "Tahrir" (still just a pin on the route)
   final LatLng point;
 
   /// 'go' = towards the route's end (Nasr City for G1), 'back' = towards October.
@@ -25,7 +28,16 @@ class Pickup {
 
 /// A saved alert. Alerts are stored now and will ring once the phone app (not the web page) is installed.
 class SavedAlert {
-  SavedAlert({required this.kind, required this.pickupIndex, required this.value, required this.days, required this.from, required this.to, this.on = true});
+  SavedAlert({
+    required this.kind,
+    required this.pickupIndex,
+    required this.value,
+    required this.days,
+    required this.from,
+    required this.to,
+    this.on = true,
+    this.dayTimes = const {},
+  });
 
   factory SavedAlert.fromJson(Map<String, dynamic> j) => SavedAlert(
     kind: j['kind'] as String,
@@ -35,9 +47,10 @@ class SavedAlert {
     from: (j['from'] as num).toInt(),
     to: (j['to'] as num).toInt(),
     on: j['on'] as bool? ?? true,
+    dayTimes: {for (final e in ((j['dayTimes'] as Map?) ?? const {}).entries) int.parse(e.key as String): (e.value as num).toInt()},
   );
 
-  final String kind; // 'zone' (value = metres), 'time' (value = minutes before) or 'at' (value = target time; from/to = the rider's window)
+  final String kind; // 'zone' (value = metres), 'time' (value = minutes before) or 'at' (value = the usual target time; dayTimes = each day's own time)
   final int pickupIndex;
   final int value;
   final List<int> days; // DateTime.weekday values
@@ -45,7 +58,22 @@ class SavedAlert {
   final int to;
   bool on;
 
-  Map<String, dynamic> toJson() => {'kind': kind, 'pickup': pickupIndex, 'value': value, 'days': days, 'from': from, 'to': to, 'on': on};
+  /// "At a time" only: each day's target time at the stop (weekday -> minutes since midnight).
+  final Map<int, int> dayTimes;
+
+  /// The target time for a weekday ("At a time").
+  int timeOn(int weekday) => dayTimes[weekday] ?? value;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'pickup': pickupIndex,
+    'value': value,
+    'days': days,
+    'from': from,
+    'to': to,
+    'on': on,
+    if (dayTimes.isNotEmpty) 'dayTimes': {for (final e in dayTimes.entries) '${e.key}': e.value},
+  };
 }
 
 /// Everything the rider sets. Nothing about the commute is hard-coded: work day, pickups and line are all here.
@@ -64,9 +92,9 @@ class Prefs extends ChangeNotifier {
   List<Pickup> pickups = [];
   int usualPickup = 0;
   int workdayMinutes = 9 * 60;
+  bool workdaySet = false; // false until the rider picks their work day (Ride home asks for it)
   String morningDir = 'go'; // G1: to Nasr City
   String eveningDir = 'back'; // G1: to October
-  bool countdownNotification = true; // a push that counts down to the bus when an alert fires (native app)
   DateTime? arrivedAt; // today's arrival at work, if set
   String lockStyle = 'match'; // match | light | dark
   Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'speed': false, 'autoStart': true};
@@ -81,9 +109,9 @@ class Prefs extends ChangeNotifier {
     pickups = _list('pickups').map(Pickup.fromJson).toList();
     usualPickup = _sp.getInt('usualPickup') ?? 0;
     workdayMinutes = _sp.getInt('workdayMinutes') ?? 9 * 60;
+    workdaySet = _sp.containsKey('workdayMinutes');
     morningDir = _sp.getString('morningDir') ?? 'go';
     eveningDir = _sp.getString('eveningDir') ?? 'back';
-    countdownNotification = _sp.getBool('countdownNotification') ?? true;
     rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
     final arrived = _sp.getString('arrivedAt');
     arrivedAt = arrived == null ? null : DateTime.tryParse(arrived);
@@ -140,8 +168,10 @@ class Prefs extends ChangeNotifier {
   );
   void setMorningDir(String v) => _set(() => morningDir = v, () => _sp.setString('morningDir', v));
   void setEveningDir(String v) => _set(() => eveningDir = v, () => _sp.setString('eveningDir', v));
-  void setCountdownNotification(bool on) => _set(() => countdownNotification = on, () => _sp.setBool('countdownNotification', on));
-  void setWorkday(int minutes) => _set(() => workdayMinutes = minutes.clamp(60, 16 * 60), () => _sp.setInt('workdayMinutes', workdayMinutes));
+  void setWorkday(int minutes) => _set(() {
+    workdayMinutes = minutes.clamp(60, 16 * 60);
+    workdaySet = true;
+  }, () => _sp.setInt('workdayMinutes', workdayMinutes));
   void setArrivedAt(DateTime t) => _set(() => arrivedAt = t, () => _sp.setString('arrivedAt', t.toIso8601String()));
   void setLockStyle(String v) => _set(() => lockStyle = v, () => _sp.setString('lockStyle', v));
   void setLockItem(String k, bool v) => _set(() => lockItems[k] = v, () => _sp.setString('lockItems', jsonEncode(lockItems)));

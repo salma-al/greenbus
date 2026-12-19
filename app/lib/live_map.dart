@@ -281,7 +281,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       return;
     }
     final near = model.nearestStation(p.point);
-    final label = near == null ? 'on the route' : 'near ${stationLabel(near)}';
+    final label = near == null ? 'On the route' : stationLabel(near);
     await showGbSheet(
       context,
       title: 'Wait here?',
@@ -289,7 +289,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your stop $label, for buses to ${model.destination(direction)}.', style: const TextStyle(fontSize: 17)),
+            Text('Your stop: $label, for buses to ${model.destination(direction)}.', style: const TextStyle(fontSize: 17)),
             const SizedBox(height: 6),
             Text('The pin snapped to the bus line. Times will be counted to this spot.', style: TextStyle(fontSize: 14, color: sheetContext.gb.muted)),
             const SizedBox(height: 16),
@@ -417,7 +417,7 @@ class _DirectionSheet extends StatelessWidget {
             if (passed != null)
               StopRow(name: stationLabel(passed.$1), trailing: 'passed', state: StopState.passed, above: TimelineLine.none, below: TimelineLine.solid),
             StopRow(
-              name: near != null && near != passed?.$1 && !ahead.any((l) => l.$1 == near) ? 'Near ${stationLabel(near)}' : 'On the way',
+              name: near != null && near != passed?.$1 && !ahead.any((l) => l.$1 == near) ? stationLabel(near) : 'On the way',
               trailing: 'now',
               state: StopState.bus,
               above: passed != null ? TimelineLine.solid : TimelineLine.none,
@@ -518,7 +518,7 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${near == null ? 'On the route' : 'Now near ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
+                '${near == null ? 'On the route' : 'Now at ${stationLabel(near)}'}${speed != null ? ', moving ${speed.round()} km/h' : ''}',
                 style: const TextStyle(fontSize: 17),
               ),
               const SizedBox(height: 8),

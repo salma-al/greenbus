@@ -20,10 +20,26 @@ String daysLabel(List<int> days) {
   ].join(', ');
 }
 
+/// "At a time": we start watching this long before the day's time, and pick among buses
+/// arriving within [atWindow] of it. Internal only: the rider just sets a time per day.
+const atLead = 45;
+const atWindow = 20;
+
+/// When an alert starts on a weekday, in minutes since midnight.
+int alertStart(SavedAlert a, int weekday) => a.kind == 'at' ? a.timeOn(weekday) - atLead : a.from;
+
+/// The time shown for an alert on a weekday: the target time for "At a time", else the start.
+int alertShownTime(SavedAlert a, int weekday) => a.kind == 'at' ? a.timeOn(weekday) : a.from;
+
 /// True while an alert is switched on and inside its days and hours.
 bool alertActiveNow(SavedAlert a, DateTime now) {
   final m = now.hour * 60 + now.minute;
-  return a.on && a.days.contains(now.weekday) && m >= a.from && m < a.to;
+  if (!a.on || !a.days.contains(now.weekday)) return false;
+  if (a.kind == 'at') {
+    final t = a.timeOn(now.weekday);
+    return m >= t - atLead && m < t + atWindow;
+  }
+  return m >= a.from && m < a.to;
 }
 
 /// The switched-on alert that starts soonest: (alert, "7:00", "Sun" / "today" / "tomorrow"),
@@ -34,14 +50,14 @@ bool alertActiveNow(SavedAlert a, DateTime now) {
   final m = now.hour * 60 + now.minute;
   for (final a in prefs.alerts.where((a) => a.on)) {
     if (alertActiveNow(a, now)) return (a, 'Watching', null);
-    final start = a.kind == 'at' ? a.value : a.from;
     for (var i = 0; i <= 7; i++) {
       final day = now.add(Duration(days: i)).weekday;
+      final start = alertStart(a, day);
       if (!a.days.contains(day) || (i == 0 && m >= start)) continue;
       final inMin = i * 1440 + start - m;
       if (inMin < bestIn) {
         bestIn = inMin;
-        best = (a, hhmm(start), i == 0 ? 'today' : (i == 1 ? 'tomorrow' : _dayNames[day]));
+        best = (a, hhmm(alertShownTime(a, day)), i == 0 ? 'today' : (i == 1 ? 'tomorrow' : _dayNames[day]));
       }
       break;
     }
@@ -54,10 +70,10 @@ String alertState(SavedAlert a, DateTime now) {
   if (!a.on) return 'Off';
   if (alertActiveNow(a, now)) return 'Watching';
   final m = now.hour * 60 + now.minute;
-  if (a.days.contains(now.weekday) && m < a.from) return 'Next ${hhmm(a.kind == 'at' ? a.value : a.from)}';
+  if (a.days.contains(now.weekday) && m < alertStart(a, now.weekday)) return 'Next ${hhmm(alertShownTime(a, now.weekday))}';
   for (var i = 1; i <= 7; i++) {
     final day = now.add(Duration(days: i)).weekday;
-    if (a.days.contains(day)) return 'Next ${i == 1 ? 'tomorrow' : _dayNames[day]} ${hhmm(a.kind == 'at' ? a.value : a.from)}';
+    if (a.days.contains(day)) return 'Next ${i == 1 ? 'tomorrow' : _dayNames[day]} ${hhmm(alertShownTime(a, day))}';
   }
   return 'Off';
 }
@@ -65,23 +81,23 @@ String alertState(SavedAlert a, DateTime now) {
 String _place(SavedAlert a, Prefs prefs) {
   if (a.pickupIndex >= prefs.pickups.length) return 'a removed stop';
   final label = prefs.pickups[a.pickupIndex].label;
-  return label.startsWith('near ') ? label.substring(5) : label;
+  return label;
 }
 
-/// Short name: "Bus near Tahrir" or "10 min before Tahrir".
+/// Short name: "Tahrir zone" or "10 min before Tahrir".
 String alertTitle(SavedAlert a, Prefs prefs) => switch (a.kind) {
-  'zone' => 'Bus near ${_place(a, prefs)}',
+  'zone' => '${_place(a, prefs)} zone',
   'at' => '${hhmm(a.value)} bus ${_toWhere(a, prefs)}',
   _ => '${a.value} min before ${_place(a, prefs)}',
 };
 
 /// "to work" for the morning trip's direction, "home" for the evening one.
 String _toWhere(SavedAlert a, Prefs prefs) {
-  if (a.pickupIndex >= prefs.pickups.length) return 'near ${_place(a, prefs)}';
+  if (a.pickupIndex >= prefs.pickups.length) return 'at ${_place(a, prefs)}';
   final dir = prefs.pickups[a.pickupIndex].direction;
   if (dir == prefs.morningDir && dir != prefs.eveningDir) return 'to work';
   if (dir == prefs.eveningDir && dir != prefs.morningDir) return 'home';
-  return 'near ${_place(a, prefs)}';
+  return 'at ${_place(a, prefs)}';
 }
 
 IconData alertIcon(SavedAlert a) => switch (a.kind) {
@@ -90,15 +106,31 @@ IconData alertIcon(SavedAlert a) => switch (a.kind) {
   _ => Symbols.schedule,
 };
 
-/// How flexible an "At a time" alert is: the rider's own window, in minutes either side.
-int atFlex(SavedAlert a) => (a.to - a.from) ~/ 2;
+/// "Around 7:00", or "Around 7:00, Tue 7:30" when some days have their own time. No ± range.
+String atLabel(SavedAlert a) {
+  final others = [
+    for (final d in [7, 1, 2, 3, 4, 5, 6])
+      if (a.days.contains(d) && a.timeOn(d) != a.value) '${_dayNames[d]} ${hhmm(a.timeOn(d))}',
+  ];
+  return ['Around ${hhmm(a.value)}', ...others].join(', ');
+}
 
-/// "Around 7:00 ±10 min". The ± is the window the rider chose, not a data estimate.
-String atLabel(SavedAlert a) => 'Around ${hhmm(a.value)} ±${atFlex(a)} min';
+/// The time most days use, for an alert's title.
+int usualTime(Map<int, int> dayTimes) {
+  final counts = <int, int>{};
+  for (final t in dayTimes.values) {
+    counts[t] = (counts[t] ?? 0) + 1;
+  }
+  var best = dayTimes.values.first;
+  for (final e in counts.entries) {
+    if (e.value > counts[best]! || (e.value == counts[best]! && e.key < best)) best = e.key;
+  }
+  return best;
+}
 
-/// For an "At a time" alert: among buses heading to the pickup, the one whose arrival is
-/// closest to [target] (minutes since midnight) and within ±[flex] minutes. Null if none is.
-Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, int flex) {
+/// For an "At a time" alert: among buses heading to the stop, the one whose arrival is
+/// closest to [target] (minutes since midnight), within [flex] minutes. Null if none is.
+Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, [int flex = atWindow]) {
   final nowMin = now.hour * 60 + now.minute;
   Eta? best;
   var bestGap = 1 << 30;
@@ -147,7 +179,7 @@ class AlertsScreen extends StatelessWidget {
           final p = prefs.pickups[lead.pickupIndex];
           final m = feed.routeFor(prefs.line);
           final dest = m?.destination(p.direction == 'go' ? Direction.go : Direction.back) ?? (p.direction == 'go' ? 'Nasr City' : 'October');
-          leadWhere = '${prefs.line} to $dest ${p.label}';
+          leadWhere = '${prefs.line} to $dest at ${p.label}';
         }
         return ListView(
           padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 130),
@@ -439,8 +471,11 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
   int? stop;
   int minutes = 10;
   int metres = 500;
-  int target = 7 * 60; // "At a time": when the bus should reach the stop
-  int flex = 10;
+  // "At a time": each day's own time for the bus at the stop, and which days are on.
+  final Map<int, int> atTimes = {
+    for (final d in [7, 1, 2, 3, 4, 5, 6]) d: 7 * 60,
+  };
+  final Set<int> atOn = {7, 1, 2, 3, 4};
   Set<int> days = {7, 1, 2, 3, 4};
   int from = 7 * 60;
   int to = 8 * 60 + 30;
@@ -448,8 +483,30 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
   static const _titles = {
     'zone': ('Alert when a bus enters the zone', 'Get a ping when a bus comes within a set distance of your stop.'),
     'time': ('Alert before the bus arrives', 'Get a ping a set number of minutes before a bus reaches your stop.'),
-    'at': ('Catch a bus around a time', 'We pick the bus closest to your time and count it down for you.'),
+    'at': ('Catch a bus around a time', 'Each day we pick the bus closest to that day\'s time.'),
   };
+
+  SavedAlert _atAlert(int stopIndex) {
+    final on = atOn.toList()..sort();
+    final times = {for (final d in on) d: atTimes[d]!};
+    final usual = usualTime(times);
+    return SavedAlert(kind: 'at', pickupIndex: stopIndex, value: usual, days: on, from: usual - atLead, to: usual + atWindow, dayTimes: times);
+  }
+
+  Future<void> _pickDayTime(int day) async {
+    final v = atTimes[day]!;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: v ~/ 60, minute: v % 60),
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
+    );
+    if (t != null) {
+      setState(() {
+        atTimes[day] = t.hour * 60 + t.minute;
+        atOn.add(day);
+      });
+    }
+  }
 
   Future<void> _pickTime(bool start) async {
     final v = start ? from : to;
@@ -535,22 +592,12 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     _Choices(values: const [300, 500, 800], label: (v) => '$v m', selected: metres, onSelect: (v) => setState(() => metres = v)),
                   ] else ...[
                     const SectionLabel('Bus at my stop around', icon: Symbols.schedule),
-                    _BigStepper(
-                      value: hhmm(target),
-                      unit: '',
-                      lessTip: '5 min earlier',
-                      moreTip: '5 min later',
-                      onLess: () => setState(() => target = (target - 5) % 1440),
-                      onMore: () => setState(() => target = (target + 5) % 1440),
-                    ),
-                    const SizedBox(height: 20),
-                    const SectionLabel('How flexible', icon: Symbols.swap_horiz),
-                    _Choices(values: const [5, 10, 15], label: (v) => '$v min', selected: flex, onSelect: (v) => setState(() => flex = v)),
+                    _DayTimes(times: atTimes, on: atOn, onToggle: (d) => setState(() => atOn.contains(d) ? atOn.remove(d) : atOn.add(d)), onPick: _pickDayTime),
                   ],
-                  const SizedBox(height: 20),
-                  SectionLabel(kind == 'at' ? 'Days' : 'Days and hours', icon: Symbols.calendar_today),
-                  _DayPicker(days: days, onToggle: (d) => setState(() => days.contains(d) ? days.remove(d) : days.add(d))),
                   if (kind != 'at') ...[
+                    const SizedBox(height: 20),
+                    const SectionLabel('Days and hours', icon: Symbols.calendar_today),
+                    _DayPicker(days: days, onToggle: (d) => setState(() => days.contains(d) ? days.remove(d) : days.add(d))),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -566,10 +613,9 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   if (kind == 'time')
                     const NoteBox(title: 'How the minutes are counted', text: 'We work it out from the bus\'s live speed and the usual traffic at this hour.')
                   else if (kind == 'at')
-                    NoteBox(
+                    const NoteBox(
                       title: 'How it works',
-                      text:
-                          'Each day we pick the bus expected closest to ${hhmm(target)}, within $flex min either way, and count it down on your Lock Screen and in a notification. If no bus is in that window, we tell you.',
+                      text: 'Tap a time to change it. Each day is worked out on its own: we pick the bus expected closest to that day\'s time, send one notification, and count it down on your Lock Screen.',
                     )
                   else
                     const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
@@ -600,13 +646,13 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     child: SizedBox(
                       height: 58,
                       child: FilledButton(
-                        onPressed: days.isEmpty || pick == null
+                        onPressed: (kind == 'at' ? atOn.isEmpty : days.isEmpty) || pick == null
                             ? null
                             : () {
                                 final sorted = days.toList()..sort();
                                 prefs.addAlert(
                                   kind == 'at'
-                                      ? SavedAlert(kind: 'at', pickupIndex: s, value: target, days: sorted, from: target - flex, to: target + flex)
+                                      ? _atAlert(s)
                                       : SavedAlert(kind: kind, pickupIndex: s, value: kind == 'time' ? minutes : metres, days: sorted, from: from, to: to),
                                 );
                                 Navigator.of(context).pop();
@@ -970,6 +1016,77 @@ class _ZoneMap extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "At a time": one row per day, Sunday to Saturday, each with its own time and an on/off toggle.
+class _DayTimes extends StatelessWidget {
+  const _DayTimes({required this.times, required this.on, required this.onToggle, required this.onPick});
+  final Map<int, int> times;
+  final Set<int> on;
+  final ValueChanged<int> onToggle;
+  final ValueChanged<int> onPick;
+
+  static const _names = {7: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday'};
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final order = [7, 1, 2, 3, 4, 5, 6];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(9)),
+      child: Column(
+        children: [
+          for (final d in order)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                border: d == order.last ? null : Border(bottom: BorderSide(color: dark ? GB.inkLine : const Color(0xFFDFE1DB))),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _names[d]!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: on.contains(d) ? c.text : c.muted),
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: '${_names[d]} time, ${on.contains(d) ? hhmm(times[d]!) : 'off'}. Change',
+                    child: ExcludeSemantics(
+                      child: Material(
+                        color: on.contains(d) ? (dark ? GB.inkInner : Colors.white) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(GB.pill),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(GB.pill),
+                          onTap: () => onPick(d),
+                          child: Container(
+                            height: 34,
+                            constraints: const BoxConstraints(minWidth: 72),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Text(
+                              on.contains(d) ? hhmm(times[d]!) : 'Off',
+                              style: num(15, weight: on.contains(d) ? FontWeight.w600 : FontWeight.w400, color: on.contains(d) ? c.text : c.muted),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GbToggle(value: on.contains(d), label: _names[d]!, dense: true, onChanged: (_) => onToggle(d)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

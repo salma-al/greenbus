@@ -6,7 +6,6 @@ import 'my_trips.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
-import 'timeline.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -67,29 +66,17 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 10),
             _ToggleCard(
               children: [
-                _Toggle(prefs, 'where', 'Where the bus is now', '“Bus at Kasr El Aini”'),
-                _Toggle(prefs, 'stopsLeft', 'Stops left', 'The timeline of the next stops'),
+                _Toggle(prefs, 'where', 'Where the bus is now', '“at Kasr El Aini”'),
+                _Toggle(prefs, 'stopsLeft', 'Stops on the way', 'A dotted line from the bus to your stop'),
                 _Toggle(prefs, 'updated', 'Last updated', '“Live, 3 s”'),
                 _Toggle(prefs, 'speed', 'Speed', '“31 km/h”'),
                 _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow', last: true),
               ],
             ),
-            const _Section('Notifications', icon: Symbols.notifications),
-            _ToggleCard(
-              children: [
-                _ToggleRow(
-                  title: 'Countdown notification',
-                  subtitle: 'When an alert fires, a notification counts down to the bus',
-                  value: prefs.countdownNotification,
-                  onChanged: prefs.setCountdownNotification,
-                  last: true,
-                ),
-              ],
-            ),
             const SizedBox(height: 8),
             const NoteBox(
               title: 'Phone app only',
-              text: 'The Lock Screen countdown and notifications work in the iPhone and Android app, not in the web page.',
+              text: 'When an alert fires you get one notification and the Lock Screen counts down to the bus. This works in the iPhone and Android app, not in the web page.',
               icon: Symbols.phone_iphone,
             ),
             const _Section('My trips', icon: Symbols.route),
@@ -107,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
                     ('Line', prefs.line, Symbols.directions_bus),
                     ('Morning', 'To ${dest(prefs.morningDir)}', Symbols.wb_sunny),
                     ('Evening', 'To ${dest(prefs.eveningDir)}', Symbols.nights_stay),
-                    ('Stops', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label.replaceFirst('near ', '')).join(', '), Symbols.place),
+                    ('Stops', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label).join(', '), Symbols.place),
                     ('Work day', workdayLabel(prefs.workdayMinutes), Symbols.work),
                   ].indexed)
                     _TripRow(
@@ -331,18 +318,23 @@ class _LockPreview extends StatelessWidget {
             colors: [Color(0xFF2F4A3B), Color(0xFF6E8F76), Color(0xFFC3D3B9)],
           ),
         ),
-        child: LockCard(line: prefs.line, items: prefs.lockItems, dark: dark),
+        child: LockCard(line: prefs.line, items: prefs.lockItems, dark: dark, stop: prefs.pickup?.label ?? 'Your stop'),
       ),
     );
   }
 }
 
-/// The Lock Screen countdown card (Live Activity / Live Update). Sample data until the phone app exists.
+/// The Lock Screen countdown card (Live Activity / Live Update). Sleek: line pill, the countdown,
+/// where the bus is, and one horizontal dotted line to your stop. Sample data until the phone app exists.
 class LockCard extends StatelessWidget {
-  const LockCard({super.key, required this.line, required this.items, required this.dark});
+  const LockCard({super.key, required this.line, required this.items, required this.dark, required this.stop, this.alertChip});
   final String line;
   final Map<String, bool> items;
   final bool dark;
+  final String stop;
+
+  /// e.g. "10 min alert" when an alert started the countdown.
+  final String? alertChip;
 
   @override
   Widget build(BuildContext context) {
@@ -351,8 +343,8 @@ class LockCard extends StatelessWidget {
     final where = items['where'] == true;
     final speed = items['speed'] == true;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(color: dark ? GB.ink.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(9)),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      decoration: BoxDecoration(color: dark ? GB.ink.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(9)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -360,7 +352,7 @@ class LockCard extends StatelessWidget {
             children: [
               Container(
                 height: 22,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
                 decoration: BoxDecoration(color: dark ? GB.inkInner : GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -374,30 +366,31 @@ class LockCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Flexible(
-                flex: 3,
-                child: Container(
-                  height: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Symbols.notifications, size: 12, color: GB.ink),
-                      SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          '10 min alert',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GB.ink),
+              if (alertChip != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Container(
+                    height: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Symbols.notifications, size: 12, color: GB.ink),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            alertChip!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GB.ink),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const Spacer(),
               if (items['updated'] == true) ...[
                 Container(
@@ -406,28 +399,20 @@ class LockCard extends StatelessWidget {
                   decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 5),
-                Flexible(
-                  flex: 2,
-                  child: Text(
-                    'Live, 3 s',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                ),
+                Text('Live', style: TextStyle(fontSize: 12, color: muted)),
               ],
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              ApproxText('≈4 min', style: num(32, color: fg, height: 1.05)),
+              ApproxText('≈4 min', style: num(34, color: fg, height: 1)),
               const SizedBox(width: 8),
               Expanded(
-                child: ApproxText(
-                  'at your stop ≈7:56',
+                child: Text(
+                  [if (where) 'at Kasr El Aini', if (speed) '31 km/h'].join('   '),
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -436,44 +421,76 @@ class LockCard extends StatelessWidget {
               ),
             ],
           ),
-          if (where || speed) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Icon(Symbols.directions_bus, size: 14, color: muted),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    [if (where) 'Bus at Kasr El Aini', if (speed) '31 km/h'].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: muted),
-                  ),
-                ),
-              ],
-            ),
-          ],
           if (items['stopsLeft'] == true) ...[
-            const SizedBox(height: 8),
-            Text(
-              '3 STOPS LEFT',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: muted, letterSpacing: 0.5),
-            ),
+            const SizedBox(height: 10),
             Semantics(
-              label: 'Stops ahead',
-              container: true,
-              child: StopTimeline(
-                colors: dark ? TimelineColors.lockDark : TimelineColors.lockLight,
-                children: const [
-                  StopRow(name: 'Kasr El Aini', trailing: 'now', state: StopState.bus, above: TimelineLine.none, below: TimelineLine.dashed),
-                  StopRow(name: 'Garden City', trailing: '≈2 min', state: StopState.next, above: TimelineLine.dashed, below: TimelineLine.dashed),
-                  StopRow(name: 'Your stop, near Tahrir', trailing: '≈4 min', state: StopState.pickup, above: TimelineLine.dashed, below: TimelineLine.none),
-                ],
+              label: 'Bus progress towards your stop',
+              child: SizedBox(
+                height: 16,
+                width: double.infinity,
+                child: CustomPaint(painter: _LockLine(passed: 2, ahead: 3, dark: dark)),
               ),
             ),
           ],
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ApproxText('$stop ≈7:56', style: TextStyle(fontSize: 11, color: muted)),
+          ),
         ],
       ),
     );
   }
+}
+
+/// The shared dotted timeline, laid out horizontally: stops as small dots, a solid line up to
+/// the bus (accent dot, dark ring), dotted after it, and your stop as a filled target at the end.
+class _LockLine extends CustomPainter {
+  _LockLine({required this.passed, required this.ahead, required this.dark});
+  final int passed;
+  final int ahead;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = dark ? Colors.white : GB.ink;
+    final solid = dark ? GB.accent : GB.ink;
+    final dash = dark ? GB.inkLine : const Color(0xFFB9BDB3);
+    final bg = dark ? GB.ink : Colors.white;
+    final hollow = dark ? GB.mutedOnInk : const Color(0xFF9A9F94);
+    final n = passed + 1 + ahead + 1;
+    final y = size.height / 2;
+    double x(int i) => 7 + (size.width - 14) * i / (n - 1);
+    final dashPaint = Paint()..color = dash;
+    for (var px = x(0); px < x(n - 1); px += 6) {
+      canvas.drawRect(Rect.fromLTRB(px, y - 1, (px + 3).clamp(px, x(n - 1)), y + 1), dashPaint);
+    }
+    canvas.drawRect(Rect.fromLTRB(x(0), y - 1, x(passed), y + 1), Paint()..color = solid);
+    for (var i = 0; i < n; i++) {
+      final c = Offset(x(i), y);
+      if (i < passed) {
+        canvas.drawCircle(c, 3.5, Paint()..color = solid);
+      } else if (i == passed) {
+        canvas.drawCircle(c, 7, Paint()..color = dark ? Colors.white : GB.ink);
+        canvas.drawCircle(c, 4.5, Paint()..color = GB.accent);
+      } else if (i < n - 1) {
+        canvas.drawCircle(c, 3.5, Paint()..color = bg);
+        canvas.drawCircle(
+          c,
+          2.75,
+          Paint()
+            ..color = hollow
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      } else {
+        canvas.drawCircle(c, 8.5, Paint()..color = ink);
+        canvas.drawCircle(c, 7, Paint()..color = bg);
+        canvas.drawCircle(c, 4, Paint()..color = ink);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LockLine old) => old.passed != passed || old.ahead != ahead || old.dark != dark;
 }

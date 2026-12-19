@@ -343,7 +343,7 @@ class _NextBusCard extends StatelessWidget {
       final eta = etas.first;
       title = 'Next bus in ≈${eta.minutes} min';
       // The bus time at the stop. No walk time anywhere (Salma, 19 Dec).
-      sub = 'At your stop${stopLabel == null ? '' : ' $stopLabel'}, ≈${clock(now.add(Duration(minutes: eta.minutes)))}';
+      sub = 'At ${stopLabel ?? 'your stop'}, ≈${clock(now.add(Duration(minutes: eta.minutes)))}';
     } else if (freshness == Freshness.offHours) {
       title = 'No buses right now';
       sub = 'Buses start running ≈5:00';

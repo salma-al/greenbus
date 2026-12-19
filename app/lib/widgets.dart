@@ -575,7 +575,7 @@ String hhmm(int minutes) {
 
 String clock(DateTime t) => hhmm(t.hour * 60 + t.minute);
 
-/// iOS-style round toggle, 50 x 30: accent track with a dark thumb when on.
+/// iOS-style round toggle, 50 x 30: green track with a white knob when on.
 class GbToggle extends StatelessWidget {
   const GbToggle({super.key, required this.value, required this.onChanged, required this.label, this.dense = false, this.onDark = false});
   final bool onDark; // off state on a black block
@@ -608,7 +608,11 @@ class GbToggle extends StatelessWidget {
             child: Container(
               width: 24,
               height: 24,
-              decoration: BoxDecoration(color: value ? GB.ink : (onDark ? const Color(0xFF8A8F84) : Colors.white), shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: value ? Colors.white : (onDark ? const Color(0xFF8A8F84) : Colors.white),
+                shape: BoxShape.circle,
+                boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 3, offset: Offset(0, 1))],
+              ),
             ),
           ),
         ),
