@@ -241,7 +241,7 @@ class _RideHomeScreenState extends State<RideHomeScreen> {
                       const SizedBox(height: 8),
                       ApproxText(
                         homePickup == null
-                            ? 'Add a stop for the way home: on the Live map choose "to $homeDest", then press and hold where you wait.'
+                            ? 'Add a stop for the way home: on the Live map choose "to $homeDest", then tap Set my stop.'
                             : 'Suggested buses home appear here once a few days of bus times are logged. Until then, open the Live map around ${finish == null ? 'the end of your day' : '≈${clock(finish)}'}.',
                         style: const TextStyle(fontSize: 14, height: 1.4, color: GB.mutedOnInk),
                       ),

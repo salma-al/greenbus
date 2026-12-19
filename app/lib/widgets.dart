@@ -297,7 +297,7 @@ class PickupGuideSteps extends StatelessWidget {
 
   static const steps = [
     'Buses stop anywhere on the route, so there are no fixed stops.',
-    'On the Live map, press and hold where you wait. The pin snaps to the bus line.',
+    'On the Live map, tap Set my stop and move the map until the pin is where you wait. It snaps to the bus line.',
     'Times are counted to that spot. Station names are only landmarks.',
   ];
 

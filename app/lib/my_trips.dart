@@ -82,7 +82,7 @@ class MyTripsScreen extends StatelessWidget {
                 icon: Symbols.home,
                 small: 'Home stop',
                 title: prefs.homeStop == null ? 'Not set' : _capital(prefs.homeStop!.label),
-                onChange: prefs.openMapToSetStop,
+                onChange: () => prefs.openMapToSetStop(work: false),
                 onDelete: prefs.homeStop == null ? null : () => prefs.setHomeStop(null),
               ),
               const SizedBox(height: 8),
@@ -90,7 +90,7 @@ class MyTripsScreen extends StatelessWidget {
                 icon: Symbols.work,
                 small: 'Work stop',
                 title: prefs.workStop == null ? 'Not set' : _capital(prefs.workStop!.label),
-                onChange: prefs.openMapToSetStop,
+                onChange: () => prefs.openMapToSetStop(work: true),
                 onDelete: prefs.workStop == null ? null : () => prefs.setWorkStop(null),
               ),
               Padding(

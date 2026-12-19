@@ -245,7 +245,7 @@ class AlertsScreen extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             if (prefs.pickups.isEmpty)
-              _Note('Alerts are tied to a stop. Set one first: on the Live map, press and hold where you wait.')
+              _Note('Alerts are tied to a stop. Set one first: on the Live map, tap Set my stop.')
             else ...[
               if (prefs.alerts.isEmpty) ...[_Note('No alerts yet. Make one for your morning bus with New alert.'), const SizedBox(height: 12)],
               ClipRRect(
@@ -615,7 +615,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   const SectionLabel('Your stop', icon: Symbols.place),
                   _StopRow(
                     name: pick == null ? 'No stop set yet' : _capital(pick.label),
-                    detail: pick == null ? 'Press and hold on the Live map where you wait' : '${prefs.line} to $dest',
+                    detail: pick == null ? 'Pick the place on the Live map where you wait' : '${prefs.line} to $dest',
                     icon: pick != null && prefs.homeStop != null && s == 0 ? Symbols.home : Symbols.work, // Home first, then Work
                     canChange: prefs.pickups.length > 1,
                     onChange: () => setState(() => stop = (s + 1) % prefs.pickups.length),

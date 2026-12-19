@@ -2,6 +2,7 @@
 //
 //   GET /v1/routes  route lines and stations (changes rarely, cached 1 h)
 //   GET /v1/live    current buses (fresh at most every 5 s, shared by every phone)
+//   GET /v1/search?q=  place search (OpenStreetMap Nominatim, Egypt only, cached 1 day)
 //   GET /health     upstream status
 //
 // A cron trigger runs once a minute and logs bus positions to D1 during service hours.
@@ -90,6 +91,23 @@ export default {
             const snap = await snapshot(env, 60 * 60_000);
             return json({ routes: snap.trips.map(toRoute) }, 3600);
           });
+        case "/v1/search": {
+          const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+          if (q.length < 2) return json({ places: [] }, 60);
+          return await cached(request, ctx, async () => {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=eg&accept-language=en&q=${encodeURIComponent(q)}`,
+              { headers: { "User-Agent": "GreenBus/1.0 (rider app; place search)" } },
+            );
+            if (!res.ok) return json({ error: "search unavailable" }, 0, 503);
+            const rows = (await res.json()) as { display_name: string; lat: string; lon: string }[];
+            const places = rows.map((r) => {
+              const [name, ...rest] = r.display_name.split(", ");
+              return { name, area: rest.slice(0, 2).join(", "), lat: Number(r.lat), lng: Number(r.lon) };
+            });
+            return json({ places }, 86400);
+          });
+        }
         case "/health": {
           const snap = await snapshot(env, 60_000);
           return json({ ok: !snap.stale, fetchedAt: new Date(snap.fetchedAt).toISOString() }, 0);

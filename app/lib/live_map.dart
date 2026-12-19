@@ -9,7 +9,9 @@ import 'alerts.dart';
 import 'api.dart';
 import 'feed.dart';
 import 'geo.dart';
+import 'places.dart';
 import 'prefs.dart';
+import 'set_stop.dart';
 import 'theme.dart';
 import 'timeline.dart';
 import 'widgets.dart';
@@ -165,6 +167,20 @@ class BusDot extends StatelessWidget {
   }
 }
 
+/// The base map. CARTO's free Positron (light) and Dark Matter (dark) styles, built from OpenStreetMap
+/// data. To change the look, change only the two names below.
+const _tileStyleLight = 'light_all';
+const _tileStyleDark = 'dark_all';
+
+Widget mapTiles(BuildContext context, bool dark) => TileLayer(
+  urlTemplate: 'https://{s}.basemaps.cartocdn.com/${dark ? _tileStyleDark : _tileStyleLight}/{z}/{x}/{y}{r}.png',
+  subdomains: const ['a', 'b', 'c', 'd'],
+  retinaMode: RetinaMode.isHighDensity(context),
+  userAgentPackageName: 'com.salmaal.greenbus',
+);
+
+Widget mapAttribution() => SimpleAttributionLayer.singleLink(text: '© OpenStreetMap contributors © CARTO');
+
 class LiveMapScreen extends StatefulWidget {
   const LiveMapScreen({super.key, this.showTiles = true});
   final bool showTiles;
@@ -184,7 +200,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final prefs = AppScope.of(context).prefs;
     if (_prefs == prefs) return;
     _prefs?.mapHint.removeListener(_showHint);
-    _prefs = prefs..mapHint.addListener(_showHint);
+    _prefs?.setStopRequest.removeListener(_openSetStop);
+    _prefs = prefs
+      ..mapHint.addListener(_showHint)
+      ..setStopRequest.addListener(_openSetStop);
   }
 
   void _showHint() {
@@ -194,8 +213,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 7)));
   }
 
+  void _openSetStop() {
+    final model = AppScope.of(context).feed.routeFor(_prefs!.line);
+    if (!mounted || model == null) return;
+    SetStopScreen.open(context, model: model, prefs: _prefs!, work: _prefs!.setStopWork, showTiles: widget.showTiles);
+  }
+
   @override
   void dispose() {
+    _prefs?.setStopRequest.removeListener(_openSetStop);
     _prefs?.mapHint.removeListener(_showHint);
     super.dispose();
   }
@@ -223,12 +249,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                     onLongPress: model == null ? null : (_, point) => _confirmPickup(context, prefs, model, point, direction),
                   ),
                   children: [
-                    if (widget.showTiles)
-                      TileLayer(
-                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.salmaal.greenbus',
-                        tileBuilder: dark ? darkModeTileBuilder : _softTiles,
-                      ),
+                    if (widget.showTiles) mapTiles(context, dark),
                     if (model != null)
                       ...routeLayers(
                         model: model,
@@ -238,7 +259,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                         pickup: pickup?.point,
                         onBusTap: (p) => showBusDetail(context, model, p),
                       ),
-                    if (widget.showTiles) SimpleAttributionLayer.singleLink(text: '© OpenStreetMap'),
+                    if (widget.showTiles) mapAttribution(),
                   ],
                 ),
               ),
@@ -247,30 +268,32 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               left: 16,
               right: 16,
               top: top + 10,
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SquareButton(
-                    icon: Symbols.swap_horiz,
-                    label: 'Switch line, now ${prefs.line}',
-                    onTap: () => prefs.setLine(prefs.line == 'G1' ? 'G2' : 'G1'),
-                    background: Colors.white,
-                    color: GB.ink,
+                  PlaceSearch(
+                    onPick: (p) => _map.move(p.point, 15.5),
+                    trailing: _LineButton(line: prefs.line, onTap: () => _pickLine(context, prefs, feed)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(child: Center(child: FreshnessPill())),
-                  const SizedBox(width: 8),
-                  SquareButton(
-                    icon: Symbols.my_location,
-                    label: pickup == null ? 'Show the whole route' : 'Centre on my stop',
-                    background: Colors.white,
-                    color: GB.ink,
-                    onTap: () {
-                      if (pickup != null) {
-                        _map.move(pickup.point, 14);
-                      } else if (model != null) {
-                        _map.fitCamera(CameraFit.coordinates(coordinates: model.go.points, padding: const EdgeInsets.all(40)));
-                      }
-                    },
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      FreshnessPill(),
+                      const Spacer(),
+                      SquareButton(
+                        icon: Symbols.my_location,
+                        label: pickup == null ? 'Show the whole route' : 'Centre on my stop',
+                        background: Colors.white,
+                        color: GB.ink,
+                        onTap: () {
+                          if (pickup != null) {
+                            _map.move(pickup.point, 14);
+                          } else if (model != null) {
+                            _map.fitCamera(CameraFit.coordinates(coordinates: model.go.points, padding: const EdgeInsets.all(40)));
+                          }
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -279,7 +302,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               left: 10,
               right: 10,
               bottom: 104 + MediaQuery.of(context).padding.bottom,
-              child: _DirectionSheet(model: model, feed: feed, prefs: prefs, direction: direction, onDirection: (d) => setState(() => _direction = d)),
+              child: _DirectionSheet(
+                model: model,
+                feed: feed,
+                prefs: prefs,
+                direction: direction,
+                onDirection: (d) => setState(() => _direction = d),
+                onFocusBus: (p) => _map.move(p, 15),
+                onSetStop: () => SetStopScreen.open(context, model: model!, prefs: prefs, showTiles: widget.showTiles),
+              ),
             ),
           ],
         );
@@ -287,22 +318,37 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     );
   }
 
-  static Widget _softTiles(BuildContext context, Widget tile, TileImage image) => ColorFiltered(
-    colorFilter: const ColorFilter.matrix([
-      0.55, 0.3, 0.1, 0, 30, //
-      0.2, 0.65, 0.1, 0, 30,
-      0.2, 0.3, 0.45, 0, 30,
-      0, 0, 0, 1, 0,
-    ]),
-    child: tile,
-  );
+  Future<void> _pickLine(BuildContext context, Prefs prefs, Feed feed) {
+    final lines = {'G1', 'G2', ...feed.routes.map((r) => r.route.line)}.toList()..sort();
+    return showGbSheet(
+      context,
+      title: 'Line',
+      builder: (sheetContext) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final l in lines)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Symbols.directions_bus, color: l == prefs.line ? GB.greenText : sheetContext.gb.muted),
+              title: Text(l, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+              trailing: l == prefs.line ? const Icon(Symbols.check) : null,
+              onTap: () {
+                prefs.setLine(l);
+                setState(() => _direction = null);
+                Navigator.of(sheetContext).pop();
+              },
+            ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _confirmPickup(BuildContext context, Prefs prefs, RouteModel model, LatLng point, Direction direction) async {
     final p = model.line(direction).project(point);
     if (p == null) return;
     if (p.offset > 1200) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('That spot is too far from the bus line. Press and hold closer to the green route line.')));
+          .showSnackBar(const SnackBar(content: Text('That spot is too far from the bus line. Move the pin closer to the green route line.')));
       return;
     }
     final near = model.nearestStation(p.point);
@@ -341,13 +387,54 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   }
 }
 
+class _LineButton extends StatelessWidget {
+  const _LineButton({required this.line, required this.onTap});
+  final String line;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Line $line, change',
+    child: InkWell(
+      borderRadius: BorderRadius.circular(GB.pill),
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.only(left: 16, right: 10),
+        decoration: BoxDecoration(color: GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Line $line',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 16),
+            ),
+            const Icon(Symbols.keyboard_arrow_down, color: GB.accent, size: 22),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _DirectionSheet extends StatelessWidget {
-  const _DirectionSheet({required this.model, required this.feed, required this.prefs, required this.direction, required this.onDirection});
+  const _DirectionSheet({
+    required this.model,
+    required this.feed,
+    required this.prefs,
+    required this.direction,
+    required this.onDirection,
+    required this.onFocusBus,
+    required this.onSetStop,
+  });
   final RouteModel? model;
   final Feed feed;
   final Prefs prefs;
   final Direction direction;
   final ValueChanged<Direction> onDirection;
+  final ValueChanged<LatLng> onFocusBus;
+  final VoidCallback onSetStop;
 
   @override
   Widget build(BuildContext context) {
@@ -380,20 +467,69 @@ class _DirectionSheet extends StatelessWidget {
     );
   }
 
+  /// No stop set: list the line's buses with where each one is, so the screen is useful without a stop.
+  List<Widget> _noStopBody(BuildContext context, RouteModel m, TextStyle muted) {
+    final p = _SheetPalette.of(context);
+    final placed = [
+      for (final b in feed.buses)
+        if (m.place(b) case final x? when x.direction == direction) x,
+    ];
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${m.route.line} buses now', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text('Set your stop to see which one is yours.', style: muted),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Semantics(
+            button: true,
+            label: 'Set my stop',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(GB.pill),
+              onTap: onSetStop,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
+                child: const Text(
+                  'Set my stop',
+                  style: TextStyle(color: GB.ink, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (placed.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('No buses to ${m.destination(direction)} right now.', style: muted),
+        )
+      else
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [for (final b in placed) _BusRow(model: m, placed: b, palette: p, direction: direction, onTap: () => onFocusBus(b.bus.point))],
+          ),
+        ),
+    ];
+  }
+
   List<Widget> _body(BuildContext context, RouteModel m, TextStyle muted) {
     final pickup = prefs.pickup;
-    if (pickup == null) {
-      return [
-        const Text('Set your stop', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            Expanded(child: Text('Press and hold on the route where you wait.', style: muted)),
-            InfoButton(label: 'How stops work', color: _SheetPalette.of(context).muted, onTap: () => PickupGuide.show(context)),
-          ],
-        ),
-      ];
-    }
+    if (pickup == null) return _noStopBody(context, m, muted);
     final etas = m.etasTo(pickup.point, direction, feed.buses);
     if (etas.isEmpty) {
       return [
@@ -751,4 +887,71 @@ class _SheetPalette {
   Color get dash => light ? const Color(0xFFC9CCC4) : GB.inkLine;
   Color get ring => light ? GB.ink : Colors.white; // the stop's ring
   TimelineColors get timeline => TimelineColors(bg: bg, fg: fg, muted: muted, solid: solid, dash: dash, ring: ring, light: light, targetStop: light);
+}
+
+/// One bus in the no-stop list: its number, which station it is at, where it is going next.
+class _BusRow extends StatelessWidget {
+  const _BusRow({required this.model, required this.placed, required this.palette, required this.direction, required this.onTap});
+  final RouteModel model;
+  final PlacedBus placed;
+  final _SheetPalette palette;
+  final Direction direction;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bus = placed.bus;
+    final at = model.nearestStation(bus.point);
+    final busAt = placed.projection.along;
+    Station? next;
+    for (final l in model.landmarks(direction)) {
+      if (l.$2 > busAt + 50) {
+        next = l.$1;
+        break;
+      }
+    }
+    final detail = bus.resting
+        ? 'To ${model.destination(direction)}, resting'
+        : next == null
+        ? 'To ${model.destination(direction)}'
+        : 'To ${model.destination(direction)}, next ${stationLabel(next)}';
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: palette.tabBg, borderRadius: BorderRadius.circular(GB.radiusSmall)),
+              child: Text(bus.busNum ?? '·', style: num(20, color: palette.fg)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    at == null ? 'On the route' : 'At ${stationLabel(at)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                  ),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: palette.muted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Symbols.chevron_right, size: 20, color: palette.muted),
+          ],
+        ),
+      ),
+    );
+  }
 }

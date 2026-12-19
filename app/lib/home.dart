@@ -97,7 +97,7 @@ class HomeScreen extends StatelessWidget {
               freshness: feed.freshness,
               stopLabel: pickup?.label,
               now: now,
-              onTap: () => onOpenTab(1),
+              onTap: pickup == null ? prefs.openMapToSetStop : () => onOpenTab(1),
             ),
             const SizedBox(height: 8),
             Builder(
@@ -338,7 +338,7 @@ class _NextBusCard extends StatelessWidget {
     final String sub;
     if (!pickupSet) {
       title = 'Set your stop';
-      sub = 'Press and hold on the Live map where you wait';
+      sub = 'Pick the place on the map where you wait';
     } else if (etas.isNotEmpty) {
       final eta = etas.first;
       title = 'Next bus in ≈${eta.minutes} min';

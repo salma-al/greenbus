@@ -124,9 +124,14 @@ class Prefs extends ChangeNotifier {
 
   /// A one-line instruction the Live map shows once when it is opened to set a stop.
   final ValueNotifier<String?> mapHint = ValueNotifier(null);
-  void openMapToSetStop() {
-    mapHint.value = 'Press and hold on the route where you wait, then choose Home or Work.';
+
+  /// Bumped to ask the Live map to open the Set a stop screen (Work chip preselected when [setStopWork]).
+  final ValueNotifier<int> setStopRequest = ValueNotifier(0);
+  bool? setStopWork;
+  void openMapToSetStop({bool? work}) {
+    setStopWork = work;
     tabRequest.value = 1;
+    setStopRequest.value++;
   }
 
   /// The Lock Screen countdown when an alert fires. Shares its switch with Settings › Lock Screen › Start when an alert fires.

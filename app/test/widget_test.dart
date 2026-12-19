@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart' show ListWheelScrollView, Semantics, Size;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart' show EditableText;
+import 'package:greenbus/places.dart';
 import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
 import 'package:greenbus/feed.dart';
@@ -214,6 +216,34 @@ void main() {
     expect(find.text('Your stop, Tahrir'), findsOneWidget);
     expect(find.text('G1 to Nasr City'), findsOneWidget);
     expect(find.text('G1 to October'), findsOneWidget);
+  });
+
+  testWidgets('Live map without a stop lists the buses; Set a stop confirms a Home stop; search finds places', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Places.search = (q) async => [Place(name: 'Tahrir', area: 'Dokki, Giza', point: tahrir.point)];
+    final prefs = await prefsWith();
+    await pumpApp(tester, prefs, [busBeforeTahrir(2000)..['busNum'] = '62']);
+    await tester.tap(find.bySemanticsLabel('Live map'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('G1 buses now'), findsOneWidget);
+    expect(find.text('62'), findsOneWidget);
+    expect(find.text('Line G1'), findsOneWidget);
+    await tester.tap(find.text('Set my stop'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(EditableText), 'tahrir');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('Dokki, Giza'));
+    await tester.pump();
+    await tester.tap(find.text('Confirm stop'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.homeStop, isNotNull);
+    expect(prefs.homeStop!.label, 'Tahrir');
   });
 
   testWidgets('Settings switches to dark mode and changes the work day', (tester) async {
@@ -629,6 +659,7 @@ void main() {
     await tester.tap(find.text('Change on map').first);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('then choose Home or Work'), findsOneWidget);
+    expect(find.text('Confirm stop'), findsOneWidget);
+    expect(find.text('Home stop'), findsWidgets);
   });
 }
