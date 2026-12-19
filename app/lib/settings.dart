@@ -6,6 +6,7 @@ import 'my_trips.dart';
 import 'onboarding.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
+import 'account.dart';
 import 'logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -45,46 +46,35 @@ class SettingsScreen extends StatelessWidget {
               onSelect: prefs.setThemeMode,
             ),
             const _Section('Account', icon: Symbols.person),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ProfileAvatar(name: prefs.name, size: 64),
-              ),
-            ),
-            TextFormField(
-              initialValue: prefs.name,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: 'Your name, for the greeting',
-                filled: true,
-                fillColor: c.fill,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(GB.radius), borderSide: BorderSide.none),
-              ),
-              onChanged: prefs.setName,
-            ),
-            const SizedBox(height: 8),
             _ToggleCard(
               children: [
                 InkWell(
-                  onTap: () => WelcomeScreen.options(context),
+                  onTap: () => AccountScreen.open(context),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Row(
                       children: [
+                        ProfileAvatar(name: prefs.name, size: 44),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            'Signed in with',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.text),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                prefs.name.isEmpty ? 'Guest' : prefs.name,
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.text),
+                              ),
+                              Text(
+                                prefs.signedInWith == null || prefs.signedInWith == 'guest'
+                                    ? 'Everything stays on this phone'
+                                    : 'Signed in with ${signedInLabel(prefs.signedInWith)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, color: c.muted),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(switch (prefs.signedInWith) {
-                          'google' => 'Google',
-                          'facebook' => 'Facebook',
-                          'email' => 'Email',
-                          _ => 'Guest',
-                        }, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.text)),
-                        const SizedBox(width: 4),
                         Icon(Symbols.chevron_right, size: 18, color: c.muted),
                       ],
                     ),
@@ -429,7 +419,7 @@ class LockCard extends StatelessWidget {
               Container(
                 height: 22,
                 padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(color: dark ? GB.accent : GB.ink, borderRadius: BorderRadius.circular(GB.pill)), // lime pill on the dark card
+                decoration: BoxDecoration(color: dark ? GB.accent : GB.ink, borderRadius: BorderRadius.circular(GB.pill)), // green pill on the dark card
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

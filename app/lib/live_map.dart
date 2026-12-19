@@ -36,7 +36,7 @@ List<Widget> routeLayers({
   final line = model.line(direction);
   final placed = [for (final b in buses) model.place(b)].whereType<PlacedBus>().toList();
 
-  // Lime stretch: from the next bus coming to the pickup, to the pickup.
+  // Green stretch: from the next bus coming to the pickup, to the pickup.
   List<LatLng> ahead = [];
   if (pickup != null) {
     final target = line.project(pickup);
@@ -130,7 +130,7 @@ List<Widget> routeLayers({
   ];
 }
 
-/// A bus: lime = towards the route's end (Nasr City on G1), black = towards October.
+/// A bus: green = towards the route's end (Nasr City on G1), black = towards October.
 /// The arrow points the way it is driving.
 class BusDot extends StatelessWidget {
   const BusDot({super.key, required this.placed, required this.destination, this.onTap, this.size = 40});

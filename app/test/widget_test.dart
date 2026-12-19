@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart' show ListWheelScrollView, Semantics, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show EditableText;
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:greenbus/places.dart';
 import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
@@ -650,11 +651,18 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Settings').last);
     await tester.pump();
     expect(find.text('Start when an alert fires', skipOffstage: false), findsNothing); // the same switch as Lock Screen countdown
-    await tester.tap(find.text('Signed in with'));
+    await tester.tap(find.text('Everything stays on this phone'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Create account'), findsOneWidget);
+    await tester.tap(find.text('Create account'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Stay as a guest'), findsOneWidget);
     await tester.tap(find.text('Stay as a guest'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Symbols.arrow_back));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Stops'));

@@ -38,9 +38,9 @@ class _BusMarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final body = dark ? const Color(0xFFC6F135) : const Color(0xFF111311);
+    final body = dark ? const Color(0xFF90E144) : const Color(0xFF111311);
     final glass = dark ? const Color(0xFF111311) : Colors.white;
-    final leaf = dark ? const Color(0xFFC6F135) : GB.accent;
+    final leaf = dark ? const Color(0xFF90E144) : GB.accent;
     canvas.scale(size.width / 100);
     canvas.translate(5, 0.6);
     canvas.scale(0.9);

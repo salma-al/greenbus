@@ -138,6 +138,17 @@ class Prefs extends ChangeNotifier {
   bool get countdownOn => lockItems['autoStart'] != false;
   void setCountdown(bool v) => setLockItem('autoStart', v);
 
+  /// Delete my data: everything this app stored on the phone (name, stops, alerts, settings).
+  Future<void> deleteAllData() async {
+    await _sp.clear();
+    _load();
+    signedInWith = null;
+    notifyListeners();
+  }
+
+  /// Sign out: back to a guest on this phone (trips and alerts stay).
+  void signOut() => setWelcomed('guest');
+
   void _load() {
     themeMode = ThemeMode.values.firstWhere((m) => m.name == _sp.getString('themeMode'), orElse: () => ThemeMode.system);
     name = _sp.getString('name') ?? '';
