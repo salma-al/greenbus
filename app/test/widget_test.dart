@@ -641,7 +641,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Continue as a guest'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Continue with Facebook'), findsOneWidget);
+    expect(find.text('Continue with Facebook'), findsNothing); // hidden until Facebook sign-in works
     expect(find.text('Email me a sign-in link'), findsOneWidget);
     expect(find.text('Your bus,\nlive.'), findsOneWidget);
     expect(find.textContaining('Apple'), findsNothing); // Apple sign-in needs a paid account
