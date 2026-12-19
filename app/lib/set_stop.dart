@@ -171,7 +171,19 @@ class _SetStopScreenState extends State<SetStopScreen> {
                     style: TextStyle(fontSize: 14, color: _message == null ? colors.muted : GB.danger),
                   ),
                   const SizedBox(height: 12),
-                  PrimaryButton(label: 'Confirm stop', onTap: _confirm),
+                  SizedBox(
+                    height: 58,
+                    child: FilledButton(
+                      onPressed: _confirm,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: GB.ink,
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                      ),
+                      child: const Text('Confirm stop'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -201,18 +213,18 @@ class _KindChip extends StatelessWidget {
         child: Container(
           height: 44,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: selected ? GB.ink : context.gb.fill, borderRadius: BorderRadius.circular(GB.pill)),
+          decoration: BoxDecoration(color: selected ? GB.accent : context.gb.fill, borderRadius: BorderRadius.circular(GB.pill)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: selected ? GB.accent : context.gb.muted),
+              Icon(icon, size: 18, color: selected ? GB.ink : context.gb.muted),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w500, color: selected ? Colors.white : context.gb.text),
+                  style: TextStyle(fontWeight: FontWeight.w500, color: selected ? GB.ink : context.gb.text),
                 ),
               ),
             ],
