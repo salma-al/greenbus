@@ -1,6 +1,7 @@
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'alerts.dart';
 import 'feed.dart';
@@ -51,7 +52,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                SquareButton(icon: Icons.notifications_none, label: 'Alerts', onTap: () => onOpenTab(2)),
+                SquareButton(icon: Symbols.notifications, label: 'Alerts', onTap: () => onOpenTab(2)),
                 const SizedBox(width: 8),
                 Semantics(
                   button: true,
@@ -62,7 +63,7 @@ class HomeScreen extends StatelessWidget {
                       radius: 24,
                       backgroundColor: GB.accent,
                       child: prefs.name.isEmpty
-                          ? const Icon(Icons.person_outline, color: GB.ink)
+                          ? const Icon(Symbols.person, color: GB.ink)
                           : Text(
                               prefs.name.characters.first.toUpperCase(),
                               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
@@ -94,7 +95,8 @@ class HomeScreen extends StatelessWidget {
               pickupSet: pickup != null,
               direction: direction,
               freshness: feed.freshness,
-              walkMinutes: prefs.walkMinutes,
+              stopLabel: pickup?.label,
+              now: now,
               onTap: () => onOpenTab(1),
             ),
             const SizedBox(height: 8),
@@ -104,7 +106,7 @@ class HomeScreen extends StatelessWidget {
                 final next = prefs.rideHomeOn ? null : nextAlert(prefs, now);
                 final Widget? second = prefs.rideHomeOn
                     ? _Tile(
-                        icon: Icons.home_outlined,
+                        icon: Symbols.home,
                         small: 'Ride home',
                         big: finish == null ? 'Set' : '≈${clock(finish)}',
                         background: c.block,
@@ -115,7 +117,7 @@ class HomeScreen extends StatelessWidget {
                     : next == null
                     ? null
                     : _Tile(
-                        icon: Icons.notifications_none,
+                        icon: Symbols.notifications,
                         small: 'Next alert',
                         big: next.$2,
                         suffix: next.$3,
@@ -128,7 +130,7 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _Tile(
-                        icon: Icons.directions_bus_outlined,
+                        icon: Symbols.directions_bus,
                         small: 'Bus after that',
                         big: etas.length > 1 ? '≈${etas[1].minutes} min' : '–',
                         background: c.fill,
@@ -225,7 +227,7 @@ class _LinePill extends StatelessWidget {
                         ),
                 ),
                 if (setUp) Text('Change', style: TextStyle(fontSize: 13, color: c.muted)),
-                Icon(Icons.chevron_right, size: 18, color: c.muted),
+                Icon(Symbols.chevron_right, size: 18, color: c.muted),
                 const SizedBox(width: 10),
               ],
             ),
@@ -317,7 +319,8 @@ class _NextBusCard extends StatelessWidget {
     required this.pickupSet,
     required this.direction,
     required this.freshness,
-    required this.walkMinutes,
+    required this.stopLabel,
+    required this.now,
     required this.onTap,
   });
   final List<Eta> etas;
@@ -325,7 +328,8 @@ class _NextBusCard extends StatelessWidget {
   final bool pickupSet;
   final Direction direction;
   final Freshness freshness;
-  final int walkMinutes;
+  final String? stopLabel;
+  final DateTime now;
   final VoidCallback onTap;
 
   @override
@@ -337,17 +341,9 @@ class _NextBusCard extends StatelessWidget {
       sub = 'Press and hold on the Live map where you wait';
     } else if (etas.isNotEmpty) {
       final eta = etas.first;
-      final leave = eta.minutes - walkMinutes;
       title = 'Next bus in ≈${eta.minutes} min';
-      if (leave > 0) {
-        sub = 'Leave in $leave min ($walkMinutes min walk)';
-      } else if (leave == 0) {
-        sub = 'Leave now ($walkMinutes min walk)';
-      } else if (etas.length > 1) {
-        sub = 'Too close to catch. Next in ≈${etas[1].minutes} min';
-      } else {
-        sub = 'Hurry, it\'s close · to ${model?.destination(direction) ?? ''}';
-      }
+      // The bus time at the stop. No walk time anywhere (Salma, 19 Dec).
+      sub = 'At your stop${stopLabel == null ? '' : ' $stopLabel'}, ≈${clock(now.add(Duration(minutes: eta.minutes)))}';
     } else if (freshness == Freshness.offHours) {
       title = 'No buses right now';
       sub = 'Buses start running ≈5:00';
@@ -382,7 +378,7 @@ class _NextBusCard extends StatelessWidget {
                   const CircleAvatar(
                     radius: 27,
                     backgroundColor: GB.ink,
-                    child: Icon(Icons.arrow_forward, color: Colors.white),
+                    child: Icon(Symbols.arrow_forward, color: Colors.white),
                   ),
                 ],
               ),
@@ -442,7 +438,7 @@ class _Tile extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: smallColor),
                     ),
                   ),
-                  if (onTap != null) Icon(Icons.arrow_forward, size: 16, color: smallColor),
+                  if (onTap != null) Icon(Symbols.arrow_forward, size: 16, color: smallColor),
                 ],
               ),
               Row(

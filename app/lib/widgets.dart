@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'feed.dart';
 import 'prefs.dart';
@@ -207,7 +208,7 @@ class CloseSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SquareButton(
-    icon: Icons.close,
+    icon: Symbols.close,
     label: 'Close',
     onTap: () => Navigator.of(context).maybePop(),
     background: onDark ? GB.inkInner : null,
@@ -228,7 +229,7 @@ class InfoButton extends StatelessWidget {
     onPressed: onTap,
     constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
     padding: EdgeInsets.zero,
-    icon: Icon(Icons.info_outline, size: 20, color: color ?? context.gb.muted),
+    icon: Icon(Symbols.info, size: 20, color: color ?? context.gb.muted),
   );
 }
 
@@ -362,12 +363,7 @@ class GbTabBar extends StatefulWidget {
   final int index;
   final ValueChanged<int> onSelect;
 
-  static const tabs = [
-    (Icons.home_outlined, 'Home'),
-    (Icons.map_outlined, 'Live map'),
-    (Icons.notifications_none, 'Alerts'),
-    (Icons.settings_outlined, 'Settings'),
-  ];
+  static const tabs = [(Symbols.home, 'Home'), (Symbols.map, 'Live map'), (Symbols.notifications, 'Alerts'), (Symbols.settings, 'Settings')];
 
   @override
   State<GbTabBar> createState() => _GbTabBarState();
@@ -648,7 +644,7 @@ class DashedBorderPainter extends CustomPainter {
 /// A note or guide: a light box with an accent bulb, a bold title and muted text.
 /// Use it for explanations, so they read as help and not as data.
 class NoteBox extends StatelessWidget {
-  const NoteBox({super.key, required this.title, required this.text, this.icon = Icons.lightbulb_outline});
+  const NoteBox({super.key, required this.title, required this.text, this.icon = Symbols.lightbulb});
   final String title;
   final String text;
   final IconData icon;

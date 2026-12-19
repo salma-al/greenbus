@@ -66,7 +66,7 @@ class Prefs extends ChangeNotifier {
   int workdayMinutes = 9 * 60;
   String morningDir = 'go'; // G1: to Nasr City
   String eveningDir = 'back'; // G1: to October
-  int walkMinutes = 5; // from where you are to your pickup
+  bool countdownNotification = true; // a push that counts down to the bus when an alert fires (native app)
   DateTime? arrivedAt; // today's arrival at work, if set
   String lockStyle = 'match'; // match | light | dark
   Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'speed': false, 'autoStart': true};
@@ -83,7 +83,7 @@ class Prefs extends ChangeNotifier {
     workdayMinutes = _sp.getInt('workdayMinutes') ?? 9 * 60;
     morningDir = _sp.getString('morningDir') ?? 'go';
     eveningDir = _sp.getString('eveningDir') ?? 'back';
-    walkMinutes = _sp.getInt('walkMinutes') ?? 5;
+    countdownNotification = _sp.getBool('countdownNotification') ?? true;
     rideHomeOn = _sp.getBool('rideHomeOn') ?? false;
     final arrived = _sp.getString('arrivedAt');
     arrivedAt = arrived == null ? null : DateTime.tryParse(arrived);
@@ -140,7 +140,7 @@ class Prefs extends ChangeNotifier {
   );
   void setMorningDir(String v) => _set(() => morningDir = v, () => _sp.setString('morningDir', v));
   void setEveningDir(String v) => _set(() => eveningDir = v, () => _sp.setString('eveningDir', v));
-  void setWalk(int m) => _set(() => walkMinutes = m.clamp(0, 30), () => _sp.setInt('walkMinutes', walkMinutes));
+  void setCountdownNotification(bool on) => _set(() => countdownNotification = on, () => _sp.setBool('countdownNotification', on));
   void setWorkday(int minutes) => _set(() => workdayMinutes = minutes.clamp(60, 16 * 60), () => _sp.setInt('workdayMinutes', workdayMinutes));
   void setArrivedAt(DateTime t) => _set(() => arrivedAt = t, () => _sp.setString('arrivedAt', t.toIso8601String()));
   void setLockStyle(String v) => _set(() => lockStyle = v, () => _sp.setString('lockStyle', v));

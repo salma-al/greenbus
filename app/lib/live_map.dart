@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'api.dart';
 import 'feed.dart';
 import 'geo.dart';
 import 'prefs.dart';
 import 'theme.dart';
+import 'timeline.dart';
 import 'widgets.dart';
 
 Direction dirOf(Pickup? p) => p?.direction == 'back' ? Direction.back : Direction.go;
@@ -224,7 +226,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               child: Row(
                 children: [
                   SquareButton(
-                    icon: Icons.swap_horiz,
+                    icon: Symbols.swap_horiz,
                     label: 'Switch line, now ${prefs.line}',
                     onTap: () => prefs.setLine(prefs.line == 'G1' ? 'G2' : 'G1'),
                     background: Colors.white,
@@ -234,7 +236,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   Expanded(child: Center(child: FreshnessPill())),
                   const SizedBox(width: 8),
                   SquareButton(
-                    icon: Icons.my_location,
+                    icon: Symbols.my_location,
                     label: pickup == null ? 'Show the whole route' : 'Centre on my stop',
                     background: Colors.white,
                     color: GB.ink,
@@ -409,28 +411,35 @@ class _DirectionSheet extends StatelessWidget {
       Semantics(
         label: 'Stops ahead',
         container: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: StopTimeline(
+          colors: _SheetPalette.of(context).timeline,
           children: [
-            if (passed != null) _Stop(name: stationLabel(passed.$1), trailing: 'passed', state: _StopState.passed, above: _Line.none, below: _Line.solid),
-            _Stop(
+            if (passed != null)
+              StopRow(name: stationLabel(passed.$1), trailing: 'passed', state: StopState.passed, above: TimelineLine.none, below: TimelineLine.solid),
+            StopRow(
               name: near != null && near != passed?.$1 && !ahead.any((l) => l.$1 == near) ? 'Near ${stationLabel(near)}' : 'On the way',
               trailing: 'now',
-              state: _StopState.bus,
-              above: passed != null ? _Line.solid : _Line.none,
-              below: _Line.dashed,
+              state: StopState.bus,
+              above: passed != null ? TimelineLine.solid : TimelineLine.none,
+              below: TimelineLine.dashed,
             ),
             if (ahead.length > shown.length)
-              _Stop(name: '${ahead.length - shown.length} more', trailing: '', state: _StopState.more, above: _Line.dashed, below: _Line.dashed),
+              StopRow(name: '${ahead.length - shown.length} more', trailing: '', state: StopState.more, above: TimelineLine.dashed, below: TimelineLine.dashed),
             for (final l in shown)
-              _Stop(
+              StopRow(
                 name: stationLabel(l.$1),
                 trailing: '≈${((l.$2 - busAt) / mPerMin).round()} min',
-                state: _StopState.next,
-                above: _Line.dashed,
-                below: _Line.dashed,
+                state: StopState.next,
+                above: TimelineLine.dashed,
+                below: TimelineLine.dashed,
               ),
-            _Stop(name: 'Your stop, ${pickup.label}', trailing: '≈${next.minutes} min', state: _StopState.pickup, above: _Line.dashed, below: _Line.none),
+            StopRow(
+              name: 'Your stop, ${pickup.label}',
+              trailing: '≈${next.minutes} min',
+              state: StopState.pickup,
+              above: TimelineLine.dashed,
+              below: TimelineLine.none,
+            ),
           ],
         ),
       ),
@@ -486,139 +495,6 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-enum _StopState { passed, bus, more, next, pickup }
-
-enum _Line { none, solid, dashed }
-
-/// One row of the stops timeline: a thin solid accent line behind the bus, dotted ahead of it.
-class _Stop extends StatelessWidget {
-  const _Stop({required this.name, required this.trailing, required this.state, required this.above, required this.below});
-  final String name;
-  final String trailing;
-  final _StopState state;
-  final _Line above;
-  final _Line below;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _SheetPalette.of(context);
-    final block = p.bg;
-    final dot = switch (state) {
-      _StopState.passed => Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: p.solid, shape: BoxShape.circle),
-      ),
-      _StopState.bus => Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: GB.accent,
-          shape: BoxShape.circle,
-          border: p.light ? Border.all(color: GB.ink, width: 2) : null,
-          boxShadow: [BoxShadow(color: GB.accent.withValues(alpha: p.light ? 0.35 : 0.2), spreadRadius: 4)],
-        ),
-      ),
-      _StopState.more => const SizedBox(width: 8, height: 8),
-      _StopState.next => Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: block,
-          shape: BoxShape.circle,
-          border: Border.all(color: p.muted, width: 1.5),
-        ),
-      ),
-      _StopState.pickup => Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: block,
-          shape: BoxShape.circle,
-          border: Border.all(color: p.ring, width: 2.5),
-        ),
-      ),
-    };
-    final strong = state == _StopState.bus || state == _StopState.pickup;
-    final dim = state == _StopState.passed || state == _StopState.more;
-    return SizedBox(
-      height: 30,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 16,
-            height: 30,
-            child: CustomPaint(
-              painter: _TimelinePainter(above, below, p.solid, p.dash),
-              child: Center(child: dot),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    name,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: dim ? p.muted : p.fg),
-                  ),
-                ),
-                if (state == _StopState.bus) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(6)),
-                    child: const Text(
-                      'BUS',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GB.ink),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          ApproxText(
-            trailing,
-            style: num(13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: state == _StopState.pickup ? p.fg : p.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TimelinePainter extends CustomPainter {
-  _TimelinePainter(this.above, this.below, this.solid, this.dash);
-  final _Line above;
-  final _Line below;
-  final Color solid;
-  final Color dash;
-
-  void _segment(Canvas canvas, double x, double y0, double y1, _Line kind) {
-    if (kind == _Line.none) return;
-    if (kind == _Line.solid) {
-      canvas.drawRect(Rect.fromLTRB(x - 1, y0, x + 1, y1), Paint()..color = solid);
-      return;
-    }
-    final paint = Paint()..color = dash;
-    for (var y = y0; y < y1; y += 6) {
-      canvas.drawRect(Rect.fromLTRB(x - 1, y, x + 1, (y + 3).clamp(y0, y1)), paint);
-    }
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final x = size.width / 2;
-    _segment(canvas, x, 0, size.height / 2, above);
-    _segment(canvas, x, size.height / 2, size.height, below);
-  }
-
-  @override
-  bool shouldRepaint(_TimelinePainter old) => old.above != above || old.below != below || old.solid != solid || old.dash != dash;
-}
-
 /// Bus details: where it is, how fresh, when it reaches your pickup.
 Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) {
   final scope = AppScope.of(context);
@@ -662,7 +538,7 @@ Future<void> showBusDetail(BuildContext context, RouteModel model, PlacedBus p) 
               const NoteBox(
                 title: 'Coming with the phone app',
                 text: 'Alerts and following a bus on the Lock Screen will work in the iPhone and Android app.',
-                icon: Icons.phone_iphone,
+                icon: Symbols.phone_iphone,
               ),
             ],
           );
@@ -687,4 +563,5 @@ class _SheetPalette {
   Color get solid => light ? GB.ink : GB.accent; // line behind the bus, passed dots
   Color get dash => light ? const Color(0xFFC9CCC4) : GB.inkLine;
   Color get ring => light ? GB.ink : Colors.white; // the stop's ring
+  TimelineColors get timeline => TimelineColors(bg: bg, fg: fg, muted: muted, solid: solid, dash: dash, ring: ring, light: light);
 }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
 import 'prefs.dart';
@@ -33,14 +34,14 @@ class MyTripsScreen extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 16, 40),
             children: [
               Row(
-                children: [SquareButton(icon: Icons.arrow_back, label: 'Back', onTap: () => Navigator.of(context).maybePop())],
+                children: [SquareButton(icon: Symbols.arrow_back, label: 'Back', onTap: () => Navigator.of(context).maybePop())],
               ),
               const SizedBox(height: 14),
               Semantics(
                 header: true,
                 child: const Text('My trips', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w500, letterSpacing: -1)),
               ),
-              const _Head('Line', icon: Icons.directions_bus_outlined, 'Your bus line. Directions below are filled in from it.'),
+              const _Head('Line', icon: Symbols.directions_bus, 'Your bus line. Directions below are filled in from it.'),
               for (final l in const ['G1', 'G2']) ...[
                 _LineCard(
                   line: l,
@@ -51,7 +52,7 @@ class MyTripsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
-              _Head('Directions', icon: Icons.swap_horiz, 'Set from $line. Change them if your days are different.'),
+              _Head('Directions', icon: Symbols.swap_horiz, 'Set from $line. Change them if your days are different.'),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(9)),
@@ -75,7 +76,7 @@ class MyTripsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const _Head('Stops', icon: Icons.place_outlined, 'A pin on the route where you wait. The bus stops anywhere, so put it where you stand.'),
+              const _Head('Stops', icon: Symbols.place, 'A pin on the route where you wait. The bus stops anywhere, so put it where you stand.'),
               if (prefs.pickups.isEmpty) _PickupRow(small: 'No stop set yet', title: 'Press and hold on the map', onChange: onOpenMap),
               for (var i = 0; i < prefs.pickups.length; i++) ...[
                 _PickupRow(
@@ -87,20 +88,11 @@ class MyTripsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
-              const _Head('Timing', icon: Icons.schedule, null),
-              _Stepper(
-                icon: Icons.directions_walk,
-                label: 'Walk to stop',
-                sub: 'Used for “Leave in N min”',
-                value: '${prefs.walkMinutes} min',
-                lessTip: 'Shorter walk',
-                moreTip: 'Longer walk',
-                onLess: () => prefs.setWalk(prefs.walkMinutes - 1),
-                onMore: () => prefs.setWalk(prefs.walkMinutes + 1),
-              ),
+              const _Head('Ride home', icon: Symbols.home, 'Optional. Suggests a bus home after your work day.'),
+              _RideHomeToggle(prefs: prefs),
               const SizedBox(height: 8),
               _Stepper(
-                icon: Icons.work_outline,
+                icon: Symbols.work,
                 label: 'Work day',
                 sub: 'Counted from when you get to work',
                 value: workdayLabel(prefs.workdayMinutes),
@@ -109,8 +101,6 @@ class MyTripsScreen extends StatelessWidget {
                 onLess: () => prefs.setWorkday(prefs.workdayMinutes - 30),
                 onMore: () => prefs.setWorkday(prefs.workdayMinutes + 30),
               ),
-              const SizedBox(height: 8),
-              _RideHomeToggle(prefs: prefs),
             ],
           );
         },
@@ -219,7 +209,7 @@ class _LineCard extends StatelessWidget {
                                   alignment: PlaceholderAlignment.middle,
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(horizontal: 5),
-                                    child: Icon(Icons.sync_alt, size: 15, color: fg),
+                                    child: Icon(Symbols.sync_alt, size: 15, color: fg),
                                   ),
                                 ),
                               TextSpan(text: part),
@@ -246,7 +236,7 @@ class _LineCard extends StatelessWidget {
                     color: selected ? GB.accent : Colors.transparent,
                     border: selected ? null : Border.all(color: c.muted, width: 2),
                   ),
-                  child: selected ? const Icon(Icons.check, size: 16, color: GB.ink) : null,
+                  child: selected ? const Icon(Symbols.check, size: 16, color: GB.ink) : null,
                 ),
               ],
             ),
@@ -357,7 +347,7 @@ class _PickupRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: dark ? c.blockInner : Colors.white, shape: BoxShape.circle),
-                child: Icon(Icons.place_outlined, size: 20, color: c.text),
+                child: Icon(Symbols.place, size: 20, color: c.text),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -378,7 +368,7 @@ class _PickupRow extends StatelessWidget {
                 IconButton(
                   tooltip: 'Delete stop',
                   onPressed: onDelete,
-                  icon: Icon(Icons.delete_outline, color: c.muted),
+                  icon: Icon(Symbols.delete, color: c.muted),
                 ),
               if (onChange != null)
                 SizedBox(
@@ -462,12 +452,12 @@ class _Stepper extends StatelessWidget {
               ],
             ),
           ),
-          round(Icons.remove, lessTip, onLess),
+          round(Symbols.remove, lessTip, onLess),
           SizedBox(
             width: 74,
             child: Text(value, textAlign: TextAlign.center, style: num(16)),
           ),
-          round(Icons.add, moreTip, onMore),
+          round(Symbols.add, moreTip, onMore),
         ],
       ),
     );
@@ -491,20 +481,12 @@ class _RideHomeToggle extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.home_outlined, size: 16, color: c.muted),
-                    const SizedBox(width: 6),
-                    const Flexible(
-                      child: Text('Ride home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
-                Text('Optional. Shows the best bus home on Home', style: TextStyle(fontSize: 13, color: c.muted)),
+                const Text('Suggest a bus home', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text('Shows the best bus home on Home', style: TextStyle(fontSize: 13, color: c.muted)),
               ],
             ),
           ),
-          GbToggle(value: prefs.rideHomeOn, label: 'Ride home', onChanged: prefs.setRideHome),
+          GbToggle(value: prefs.rideHomeOn, label: 'Suggest a bus home', onChanged: prefs.setRideHome),
         ],
       ),
     );

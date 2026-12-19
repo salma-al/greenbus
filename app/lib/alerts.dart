@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
 import 'prefs.dart';
@@ -84,9 +85,9 @@ String _toWhere(SavedAlert a, Prefs prefs) {
 }
 
 IconData alertIcon(SavedAlert a) => switch (a.kind) {
-  'zone' => Icons.radar,
-  'at' => Icons.alarm,
-  _ => Icons.schedule,
+  'zone' => Symbols.radar,
+  'at' => Symbols.alarm,
+  _ => Symbols.schedule,
 };
 
 /// How flexible an "At a time" alert is: the rider's own window, in minutes either side.
@@ -110,9 +111,6 @@ Eta? pickAtTimeBus(List<Eta> etas, DateTime now, int target, int flex) {
   }
   return best;
 }
-
-/// When to send "leave now" for that bus: its arrival minus the walk to the pickup.
-DateTime leaveAt(Eta bus, DateTime now, int walkMinutes) => now.add(Duration(minutes: bus.minutes - walkMinutes));
 
 /// "500 m zone · Sun to Thu" or "Sun to Thu · 7:00 to 8:30".
 String alertSchedule(SavedAlert a) => switch (a.kind) {
@@ -173,7 +171,7 @@ class AlertsScreen extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
                       shape: const StadiumBorder(),
                     ),
-                    icon: const Icon(Icons.add, size: 20),
+                    icon: const Icon(Symbols.add, size: 20),
                     label: const Text('New alert', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
                   ),
                 ),
@@ -190,7 +188,7 @@ class AlertsScreen extends StatelessWidget {
                     const CircleAvatar(
                       radius: 26,
                       backgroundColor: GB.ink,
-                      child: Icon(Icons.notifications_active_outlined, color: GB.accent, size: 22),
+                      child: Icon(Symbols.notifications_active, color: GB.accent, size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -402,7 +400,7 @@ class _SwipeToDeleteState extends State<_SwipeToDelete> with SingleTickerProvide
                         child: const Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                            Icon(Symbols.delete, color: Colors.white, size: 20),
                             SizedBox(height: 4),
                             Text(
                               'Delete',
@@ -450,7 +448,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
   static const _titles = {
     'zone': ('Alert when a bus enters the zone', 'Get a ping when a bus comes within a set distance of your stop.'),
     'time': ('Alert before the bus arrives', 'Get a ping a set number of minutes before a bus reaches your stop.'),
-    'at': ('Catch a bus around a time', 'We pick the bus closest to your time and tell you when to leave.'),
+    'at': ('Catch a bus around a time', 'We pick the bus closest to your time and count it down for you.'),
   };
 
   Future<void> _pickTime(bool start) async {
@@ -487,7 +485,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                 children: [
                   Row(
                     children: [
-                      SquareButton(icon: Icons.arrow_back, label: 'Back', onTap: () => Navigator.of(context).maybePop()),
+                      SquareButton(icon: Symbols.arrow_back, label: 'Back', onTap: () => Navigator.of(context).maybePop()),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -512,7 +510,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   _TypeTabs(value: kind, onChanged: (k) => setState(() => kind = k)),
                   if (kind == 'zone' && model != null && pick != null) ...[const SizedBox(height: 14), _ZoneMap(model: model, stop: pick, metres: metres)],
                   const SizedBox(height: 20),
-                  const SectionLabel('Your stop', icon: Icons.place_outlined),
+                  const SectionLabel('Your stop', icon: Symbols.place),
                   _StopRow(
                     name: pick == null ? 'No stop set yet' : _capital(pick.label),
                     detail: pick == null ? 'Press and hold on the Live map where you wait' : '${prefs.line} to $dest',
@@ -521,7 +519,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                   ),
                   const SizedBox(height: 20),
                   if (kind == 'time') ...[
-                    const SectionLabel('How early', icon: Icons.timer_outlined),
+                    const SectionLabel('How early', icon: Symbols.timer),
                     _BigStepper(
                       value: '$minutes',
                       unit: ' min',
@@ -533,10 +531,10 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     const SizedBox(height: 8),
                     _Choices(values: const [5, 10, 15, 20], label: (v) => '$v', selected: minutes, onSelect: (v) => setState(() => minutes = v)),
                   ] else if (kind == 'zone') ...[
-                    const SectionLabel('Zone size', icon: Icons.radar),
+                    const SectionLabel('Zone size', icon: Symbols.radar),
                     _Choices(values: const [300, 500, 800], label: (v) => '$v m', selected: metres, onSelect: (v) => setState(() => metres = v)),
                   ] else ...[
-                    const SectionLabel('Bus at my stop around', icon: Icons.schedule),
+                    const SectionLabel('Bus at my stop around', icon: Symbols.schedule),
                     _BigStepper(
                       value: hhmm(target),
                       unit: '',
@@ -546,11 +544,11 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                       onMore: () => setState(() => target = (target + 5) % 1440),
                     ),
                     const SizedBox(height: 20),
-                    const SectionLabel('How flexible', icon: Icons.swap_horiz),
+                    const SectionLabel('How flexible', icon: Symbols.swap_horiz),
                     _Choices(values: const [5, 10, 15], label: (v) => '$v min', selected: flex, onSelect: (v) => setState(() => flex = v)),
                   ],
                   const SizedBox(height: 20),
-                  SectionLabel(kind == 'at' ? 'Days' : 'Days and hours', icon: Icons.calendar_today_outlined),
+                  SectionLabel(kind == 'at' ? 'Days' : 'Days and hours', icon: Symbols.calendar_today),
                   _DayPicker(days: days, onToggle: (d) => setState(() => days.contains(d) ? days.remove(d) : days.add(d))),
                   if (kind != 'at') ...[
                     const SizedBox(height: 10),
@@ -571,7 +569,7 @@ class _NewAlertScreenState extends State<NewAlertScreen> {
                     NoteBox(
                       title: 'How it works',
                       text:
-                          'Each day we pick the bus expected closest to ${hhmm(target)}, within $flex min either way, and alert you when it\'s time to leave (your walk is ${prefs.walkMinutes} min). If no bus is in that window, we tell you.',
+                          'Each day we pick the bus expected closest to ${hhmm(target)}, within $flex min either way, and count it down on your Lock Screen and in a notification. If no bus is in that window, we tell you.',
                     )
                   else
                     const NoteBox(title: 'How the zone works', text: 'You get one ping when a bus heading your way enters the circle around your stop.'),
@@ -640,7 +638,7 @@ class _TypeTabs extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
-  static const _tabs = [('zone', 'Near stop', Icons.radar), ('time', 'Minutes before', Icons.timer_outlined), ('at', 'At a time', Icons.schedule)];
+  static const _tabs = [('zone', 'Near stop', Symbols.radar), ('time', 'Minutes before', Symbols.timer), ('at', 'At a time', Symbols.schedule)];
 
   @override
   Widget build(BuildContext context) {
@@ -734,7 +732,7 @@ class _StopRow extends StatelessWidget {
           ),
           if (canChange)
             SquareButton(
-              icon: Icons.swap_vert,
+              icon: Symbols.swap_vert,
               label: 'Use my other stop',
               background: Theme.of(context).brightness == Brightness.dark ? c.blockInner : Colors.white,
               onTap: onChange,
@@ -768,7 +766,7 @@ class _BigStepper extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: SizedBox(width: 48, height: 48, child: Icon(sign == '+' ? Icons.add : Icons.remove, color: strong ? GB.accent : c.text)),
+          child: SizedBox(width: 48, height: 48, child: Icon(sign == '+' ? Symbols.add : Symbols.remove, color: strong ? GB.accent : c.text)),
         ),
       ),
     );

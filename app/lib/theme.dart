@@ -96,6 +96,8 @@ ThemeData buildTheme(Brightness brightness) {
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
+    // Thin line icons (Material Symbols at weight 300 ≈ 1.5 px stroke at 24 px).
+    iconTheme: base.iconTheme.copyWith(weight: 300, fill: 0),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? GB.ink : null),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? GB.accent : null),

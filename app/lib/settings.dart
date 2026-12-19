@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'geo.dart';
 import 'my_trips.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
 import 'theme.dart';
+import 'timeline.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -33,15 +35,15 @@ class SettingsScreen extends StatelessWidget {
               header: true,
               child: const Text('Settings', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w500, letterSpacing: -1.4)),
             ),
-            const _Section('Appearance', icon: Icons.palette_outlined),
+            const _Section('Appearance', icon: Symbols.palette),
             _Segments<ThemeMode>(
               values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
               labels: const ['System', 'Light', 'Dark'],
-              icons: const [Icons.desktop_windows_outlined, Icons.light_mode_outlined, Icons.dark_mode_outlined],
+              icons: const [Symbols.desktop_windows, Symbols.light_mode, Symbols.dark_mode],
               selected: prefs.themeMode,
               onSelect: prefs.setThemeMode,
             ),
-            const _Section('You', icon: Icons.person_outline),
+            const _Section('You', icon: Symbols.person),
             TextFormField(
               initialValue: prefs.name,
               textCapitalization: TextCapitalization.words,
@@ -53,7 +55,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               onChanged: prefs.setName,
             ),
-            const _Section('Lock Screen', icon: Icons.lock_outline),
+            const _Section('Lock Screen', icon: Symbols.lock),
             _LockPreview(prefs: prefs),
             const SizedBox(height: 10),
             _Segments<String>(
@@ -62,19 +64,35 @@ class SettingsScreen extends StatelessWidget {
               selected: prefs.lockStyle,
               onSelect: prefs.setLockStyle,
             ),
-            const SizedBox(height: 6),
-            _Toggle(prefs, 'where', 'Where the bus is now', '"near Kasr El Aini"'),
-            _Toggle(prefs, 'stopsLeft', 'Progress', 'The line under the time'),
-            _Toggle(prefs, 'updated', 'Last updated', '"Live, 3 s"'),
-            _Toggle(prefs, 'speed', 'Speed', '"31 km/h"'),
-            _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow'),
+            const SizedBox(height: 10),
+            _ToggleCard(
+              children: [
+                _Toggle(prefs, 'where', 'Where the bus is now', '“Bus at Kasr El Aini”'),
+                _Toggle(prefs, 'stopsLeft', 'Stops left', 'The timeline of the next stops'),
+                _Toggle(prefs, 'updated', 'Last updated', '“Live, 3 s”'),
+                _Toggle(prefs, 'speed', 'Speed', '“31 km/h”'),
+                _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow', last: true),
+              ],
+            ),
+            const _Section('Notifications', icon: Symbols.notifications),
+            _ToggleCard(
+              children: [
+                _ToggleRow(
+                  title: 'Countdown notification',
+                  subtitle: 'When an alert fires, a notification counts down to the bus',
+                  value: prefs.countdownNotification,
+                  onChanged: prefs.setCountdownNotification,
+                  last: true,
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             const NoteBox(
               title: 'Phone app only',
-              text: 'The Lock Screen bus works in the iPhone and Android app, not in the web page.',
-              icon: Icons.phone_iphone,
+              text: 'The Lock Screen countdown and notifications work in the iPhone and Android app, not in the web page.',
+              icon: Symbols.phone_iphone,
             ),
-            const _Section('My trips', icon: Icons.route_outlined),
+            const _Section('My trips', icon: Symbols.route),
             Text(
               'Home, Ride home and alerts use these. Pick a line and each trip\'s direction is set for you; change any of them.',
               style: TextStyle(fontSize: 14, color: c.muted),
@@ -86,22 +104,17 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 children: [
                   for (final (i, row) in [
-                    ('Line', prefs.line, Icons.directions_bus_outlined),
-                    ('Morning', 'To ${dest(prefs.morningDir)}', Icons.wb_sunny_outlined),
-                    ('Evening', 'To ${dest(prefs.eveningDir)}', Icons.nights_stay_outlined),
-                    (
-                      'Stops',
-                      prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label.replaceFirst('near ', '')).join(', '),
-                      Icons.place_outlined,
-                    ),
-                    ('Walk to stop', '${prefs.walkMinutes} min', Icons.directions_walk),
-                    ('Work day', workdayLabel(prefs.workdayMinutes), Icons.work_outline),
+                    ('Line', prefs.line, Symbols.directions_bus),
+                    ('Morning', 'To ${dest(prefs.morningDir)}', Symbols.wb_sunny),
+                    ('Evening', 'To ${dest(prefs.eveningDir)}', Symbols.nights_stay),
+                    ('Stops', prefs.pickups.isEmpty ? 'None yet' : prefs.pickups.map((p) => p.label.replaceFirst('near ', '')).join(', '), Symbols.place),
+                    ('Work day', workdayLabel(prefs.workdayMinutes), Symbols.work),
                   ].indexed)
                     _TripRow(
                       icon: row.$3,
                       label: row.$1,
                       value: row.$2,
-                      last: i == 5,
+                      last: i == 4,
                       onTap: () => MyTripsScreen.open(context, onOpenMap: _openMap(context)),
                     ),
                 ],
@@ -148,7 +161,7 @@ class _TripRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: c.muted),
+            Icon(Symbols.chevron_right, size: 20, color: c.muted),
           ],
         ),
       ),
@@ -234,33 +247,69 @@ class _Segments<T> extends StatelessWidget {
   }
 }
 
+/// A light grey card of toggle rows (light grey in light mode, never a black block).
+class _ToggleCard extends StatelessWidget {
+  const _ToggleCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+    decoration: BoxDecoration(color: context.gb.fill, borderRadius: BorderRadius.circular(9)),
+    child: Column(children: children),
+  );
+}
+
+class _ToggleRow extends StatelessWidget {
+  const _ToggleRow({required this.title, required this.subtitle, required this.value, required this.onChanged, this.last = false});
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: last ? null : Border(bottom: BorderSide(color: dark ? GB.inkLine : const Color(0xFFDFE1DB))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                Text(subtitle, style: TextStyle(fontSize: 13, color: context.gb.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          GbToggle(value: value, label: title, dense: true, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
 class _Toggle extends StatelessWidget {
-  const _Toggle(this.prefs, this.keyName, this.title, this.subtitle);
+  const _Toggle(this.prefs, this.keyName, this.title, this.subtitle, {this.last = false});
   final Prefs prefs;
   final String keyName;
   final String title;
   final String subtitle;
+  final bool last;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 16)),
-              Text(subtitle, style: TextStyle(fontSize: 14, color: context.gb.muted)),
-            ],
-          ),
-        ),
-        GbToggle(value: prefs.lockItems[keyName] ?? false, label: title, onChanged: (v) => prefs.setLockItem(keyName, v)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) =>
+      _ToggleRow(title: title, subtitle: subtitle, value: prefs.lockItems[keyName] ?? false, onChanged: (v) => prefs.setLockItem(keyName, v), last: last);
 }
 
+/// The Lock Screen card as it will look, on a stand-in wallpaper. It is the real card:
+/// same layout and the same stop timeline as the Live map.
 class _LockPreview extends StatelessWidget {
   const _LockPreview({required this.prefs});
   final Prefs prefs;
@@ -269,140 +318,162 @@ class _LockPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final appDark = Theme.of(context).brightness == Brightness.dark;
     final dark = prefs.lockStyle == 'dark' || (prefs.lockStyle == 'match' && appDark);
-    final card = dark ? GB.ink.withValues(alpha: 0.86) : Colors.white.withValues(alpha: 0.9);
-    final fg = dark ? Colors.white : GB.ink;
-    final muted = dark ? GB.mutedOnInk : GB.muted;
-    final items = prefs.lockItems;
-    final extra = [if (items['where'] == true) 'near Kasr El Aini', if (items['speed'] == true) '31 km/h'].join(' · ');
     return Semantics(
       label: 'Lock Screen preview',
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 22, 14, 14),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          // a stand-in wallpaper, so the card is shown the way it sits on a phone
+          borderRadius: BorderRadius.circular(9),
           gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: Alignment(-0.15, -1),
+            end: Alignment(0.15, 1),
+            stops: [0, 0.55, 1],
             colors: [Color(0xFF2F4A3B), Color(0xFF6E8F76), Color(0xFFC3D3B9)],
           ),
         ),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(20)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    height: 22,
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    decoration: BoxDecoration(color: GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          prefs.line,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
-                        ),
-                        const SizedBox(width: 3),
-                        const Icon(Icons.arrow_forward, size: 12, color: GB.accent),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  if (items['updated'] == true) ...[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 5),
-                    Text('Live', style: TextStyle(fontSize: 12, color: muted)),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text.rich(TextSpan(children: approxSpans('≈4 min', num(30, color: fg)))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'to Tahrir',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: muted),
-                    ),
-                  ),
-                ],
-              ),
-              if (extra.isNotEmpty)
-                Text(
-                  extra,
-                  style: num(12, weight: FontWeight.w400, color: muted),
-                ),
-              if (items['stopsLeft'] == true) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 12,
-                  child: CustomPaint(size: Size.infinite, painter: _LockProgress(0.7, fg, dark ? GB.inkLine : const Color(0xFFD5D8D0))),
-                ),
-              ],
-            ],
-          ),
-        ),
+        child: LockCard(line: prefs.line, items: prefs.lockItems, dark: dark),
       ),
     );
   }
 }
 
-/// One thin line: done part in the text colour, the bus as an accent dot, the pickup hollow at the end.
-class _LockProgress extends CustomPainter {
-  _LockProgress(this.progress, this.done, this.rest);
-  final double progress;
-  final Color done;
-  final Color rest;
+/// The Lock Screen countdown card (Live Activity / Live Update). Sample data until the phone app exists.
+class LockCard extends StatelessWidget {
+  const LockCard({super.key, required this.line, required this.items, required this.dark});
+  final String line;
+  final Map<String, bool> items;
+  final bool dark;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final end = size.width - 6;
-    final at = 6 + (end - 6) * progress;
-    final line = Paint()
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(6, y), Offset(end, y), line..color = rest);
-    canvas.drawLine(Offset(6, y), Offset(at, y), line..color = done);
-    canvas.drawCircle(
-      Offset(end, y),
-      4.5,
-      Paint()
-        ..color = rest.withValues(alpha: 1)
-        ..style = PaintingStyle.fill,
-    );
-    canvas.drawCircle(
-      Offset(end, y),
-      4.5,
-      Paint()
-        ..color = done
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawCircle(Offset(at, y), 6, Paint()..color = GB.accent);
-    canvas.drawCircle(
-      Offset(at, y),
-      6,
-      Paint()
-        ..color = GB.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+  Widget build(BuildContext context) {
+    final fg = dark ? Colors.white : GB.ink;
+    final muted = dark ? GB.mutedOnInk : GB.muted;
+    final where = items['where'] == true;
+    final speed = items['speed'] == true;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: dark ? GB.ink.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(9)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                height: 22,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(color: dark ? GB.inkInner : GB.ink, borderRadius: BorderRadius.circular(GB.pill)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.rotate(angle: 0.7, child: const Icon(Icons.navigation, size: 11, color: GB.accent)),
+                    const SizedBox(width: 4),
+                    Text(
+                      line,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: GB.accent),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                flex: 3,
+                child: Container(
+                  height: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(color: GB.accent, borderRadius: BorderRadius.circular(GB.pill)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Symbols.notifications, size: 12, color: GB.ink),
+                      SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '10 min alert',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GB.ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (items['updated'] == true) ...[
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    'Live, 3 s',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              ApproxText('≈4 min', style: num(32, color: fg, height: 1.05)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ApproxText(
+                  'at your stop ≈7:56',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: num(13, weight: FontWeight.w400, color: muted),
+                ),
+              ),
+            ],
+          ),
+          if (where || speed) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Symbols.directions_bus, size: 14, color: muted),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    [if (where) 'Bus at Kasr El Aini', if (speed) '31 km/h'].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: muted),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (items['stopsLeft'] == true) ...[
+            const SizedBox(height: 8),
+            Text(
+              '3 STOPS LEFT',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: muted, letterSpacing: 0.5),
+            ),
+            Semantics(
+              label: 'Stops ahead',
+              container: true,
+              child: StopTimeline(
+                colors: dark ? TimelineColors.lockDark : TimelineColors.lockLight,
+                children: const [
+                  StopRow(name: 'Kasr El Aini', trailing: 'now', state: StopState.bus, above: TimelineLine.none, below: TimelineLine.dashed),
+                  StopRow(name: 'Garden City', trailing: '≈2 min', state: StopState.next, above: TimelineLine.dashed, below: TimelineLine.dashed),
+                  StopRow(name: 'Your stop, near Tahrir', trailing: '≈4 min', state: StopState.pickup, above: TimelineLine.dashed, below: TimelineLine.none),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
-
-  @override
-  bool shouldRepaint(_LockProgress old) => old.progress != progress || old.done != done || old.rest != rest;
 }
