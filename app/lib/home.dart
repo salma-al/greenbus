@@ -9,6 +9,7 @@ import 'geo.dart';
 import 'live_map.dart';
 import 'my_trips.dart';
 import 'ride_home.dart';
+import 'logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -59,16 +60,7 @@ class HomeScreen extends StatelessWidget {
                   label: 'Settings',
                   child: GestureDetector(
                     onTap: () => onOpenTab(3),
-                    child: CircleAvatar(
-                      radius: 24,
-                      backgroundColor: GB.accent,
-                      child: prefs.name.isEmpty
-                          ? const Icon(Symbols.person, color: GB.ink)
-                          : Text(
-                              prefs.name.characters.first.toUpperCase(),
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: GB.ink),
-                            ),
-                    ),
+                    child: ProfileAvatar(name: prefs.name),
                   ),
                 ),
               ],

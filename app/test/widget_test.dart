@@ -608,6 +608,9 @@ void main() {
     expect(find.text('7:10'), findsOneWidget);
   });
   testWidgets('First launch: continue as a guest, then name (or skip); nothing is required', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     final prefs = await Prefs.open();
     expect(prefs.welcomed, isFalse);

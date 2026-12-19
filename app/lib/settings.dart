@@ -6,6 +6,7 @@ import 'my_trips.dart';
 import 'onboarding.dart';
 import 'prefs.dart';
 import 'ride_home.dart';
+import 'logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -44,6 +45,13 @@ class SettingsScreen extends StatelessWidget {
               onSelect: prefs.setThemeMode,
             ),
             const _Section('Account', icon: Symbols.person),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ProfileAvatar(name: prefs.name, size: 64),
+              ),
+            ),
             TextFormField(
               initialValue: prefs.name,
               textCapitalization: TextCapitalization.words,

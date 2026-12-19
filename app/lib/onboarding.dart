@@ -407,7 +407,7 @@ class WelcomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(alignment: Alignment.centerLeft, child: const LogoTile()),
+              Align(alignment: Alignment.centerLeft, child: const LogoTile(size: 72)),
               const SizedBox(height: 22),
               Semantics(
                 header: true,

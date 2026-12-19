@@ -6,8 +6,11 @@ import 'theme.dart';
 /// Dark by default (black tile, lime bus); the light version (white tile, black bus, green leaf)
 /// follows the theme.
 class LogoTile extends StatelessWidget {
-  const LogoTile({super.key, this.size = 64});
+  const LogoTile({super.key, this.size = 64, this.round = false});
   final double size;
+
+  /// A round crop, for avatars.
+  final bool round;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +23,7 @@ class LogoTile extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: dark ? const Color(0xFF111311) : Colors.white,
-          borderRadius: BorderRadius.circular(size * 0.31),
+          borderRadius: BorderRadius.circular(round ? size : size * 0.31),
           border: dark ? null : Border.all(color: const Color(0xFFDFE1DB)),
         ),
         child: CustomPaint(painter: _BusMarkPainter(dark: dark)),
@@ -91,4 +94,26 @@ class _BusMarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BusMarkPainter old) => old.dark != dark;
+}
+
+/// The profile circle: the rider's initial (lime on black) or, with no name, the logo.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({super.key, required this.name, this.size = 48});
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (name.trim().isEmpty) return LogoTile(size: size, round: true);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: GB.ink, shape: BoxShape.circle),
+      child: Text(
+        name.trim().characters.first.toUpperCase(),
+        style: TextStyle(fontSize: size * 0.4, fontWeight: FontWeight.w600, color: GB.accent),
+      ),
+    );
+  }
 }
