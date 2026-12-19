@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -406,15 +407,7 @@ class WelcomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(color: dark ? GB.inkInner : GB.ink, borderRadius: BorderRadius.circular(20)),
-                  child: const Icon(Symbols.directions_bus, size: 32, color: GB.accent),
-                ),
-              ),
+              Align(alignment: Alignment.centerLeft, child: const LogoTile()),
               const SizedBox(height: 22),
               Semantics(
                 header: true,
