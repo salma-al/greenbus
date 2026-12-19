@@ -265,6 +265,25 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                         pickup: pickup?.point,
                         onBusTap: (p) => showBusDetail(context, model, p),
                       ),
+                    MarkerLayer(
+                      markers: [
+                        for (final (stop, icon) in [(prefs.homeStop, Symbols.home), (prefs.workStop, Symbols.work)])
+                          if (stop != null)
+                            Marker(
+                              point: stop.point,
+                              width: 34,
+                              height: 34,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: GB.ink,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: GB.accent, width: 2),
+                                ),
+                                child: Icon(icon, size: 18, color: GB.accent),
+                              ),
+                            ),
+                      ],
+                    ),
                     if (widget.showTiles) mapAttribution(),
                   ],
                 ),
@@ -315,7 +334,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 direction: direction,
                 onDirection: (d) => setState(() => _direction = d),
                 onFocusBus: (p) => _map.move(p, 15),
-                onSetStop: () => SetStopScreen.open(context, model: model!, prefs: prefs, showTiles: widget.showTiles),
+                onSetStop: ([work]) => SetStopScreen.open(context, model: model!, prefs: prefs, work: work, showTiles: widget.showTiles),
               ),
             ),
           ],
@@ -440,7 +459,7 @@ class _DirectionSheet extends StatelessWidget {
   final Direction direction;
   final ValueChanged<Direction> onDirection;
   final ValueChanged<LatLng> onFocusBus;
-  final VoidCallback onSetStop;
+  final void Function([bool? work]) onSetStop;
 
   @override
   Widget build(BuildContext context) {
@@ -464,6 +483,8 @@ class _DirectionSheet extends StatelessWidget {
               Padding(padding: const EdgeInsets.all(8), child: Text(feed.routesFailed ? 'Can\'t load the route. Retrying…' : 'Loading the route…'))
             else ...[
               _Tabs(model: m, direction: direction, onDirection: onDirection),
+              const SizedBox(height: 10),
+              _StopsStrip(prefs: prefs, onTap: onSetStop),
               const SizedBox(height: 12),
               ..._body(context, m, muted),
             ],
@@ -491,7 +512,7 @@ class _DirectionSheet extends StatelessWidget {
             label: 'Set my stop',
             child: InkWell(
               borderRadius: BorderRadius.circular(GB.pill),
-              onTap: onSetStop,
+              onTap: () => onSetStop(),
               child: Container(
                 height: 32,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -956,5 +977,48 @@ class _BusRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Your two saved stops, always visible: the name when set (with a check), or "Add" when not. Tap to change.
+class _StopsStrip extends StatelessWidget {
+  const _StopsStrip({required this.prefs, required this.onTap});
+  final Prefs prefs;
+  final void Function([bool? work]) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _SheetPalette.of(context);
+    Widget pill(IconData icon, String kind, Pickup? stop, bool work) => Expanded(
+      child: Semantics(
+        button: true,
+        label: stop == null ? 'Add your $kind stop' : '$kind stop ${stop.label}, tap to change',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(GB.pill),
+          onTap: () => onTap(work),
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: p.tabBg, borderRadius: BorderRadius.circular(GB.pill)),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: stop == null ? p.muted : p.fg),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    stop == null ? 'Add $kind stop' : stop.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: stop == null ? p.muted : p.fg),
+                  ),
+                ),
+                Icon(stop == null ? Symbols.add : Symbols.check_circle, size: 16, color: stop == null ? p.muted : GB.accent),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(children: [pill(Symbols.home, 'Home', prefs.homeStop, false), const SizedBox(width: 8), pill(Symbols.work, 'Work', prefs.workStop, true)]);
   }
 }

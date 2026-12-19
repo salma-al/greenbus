@@ -269,6 +269,17 @@ void main() {
     expect(prefs.name, 'Salma Test');
   });
 
+  test('Saved Home and Work stops are still there when the app is opened again', () async {
+    SharedPreferences.setMockInitialValues({'signedInWith': 'guest', 'locationAsked': true});
+    final first = await Prefs.open();
+    first.setHomeStop(Pickup(label: 'Tahrir', point: tahrir.point, direction: 'go'));
+    first.setWorkStop(Pickup(label: 'Rabaa', point: tahrir.point, direction: 'back'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final again = await Prefs.open(); // same storage, as after closing and reopening the page
+    expect(again.homeStop?.label, 'Tahrir');
+    expect(again.workStop?.label, 'Rabaa');
+  });
+
   testWidgets('Settings switches to dark mode and changes the work day', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 3400 * 3); // tall enough to show all of Settings
     tester.view.devicePixelRatio = 3;

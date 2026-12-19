@@ -81,6 +81,7 @@ class _SetStopScreenState extends State<SetStopScreen> {
     } else {
       prefs.setHomeStop(stop);
     }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${_work ? 'Work' : 'Home'} stop saved: ${stop.label}')));
     Navigator.of(context).pop();
   }
 
@@ -166,6 +167,13 @@ class _SetStopScreenState extends State<SetStopScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  Text(
+                    prefs.homeStop == null && prefs.workStop == null
+                        ? 'No stop saved yet.'
+                        : 'Saved: ${[if (prefs.homeStop != null) 'Home ${prefs.homeStop!.label}', if (prefs.workStop != null) 'Work ${prefs.workStop!.label}'].join(' · ')}',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
                   Text(
                     _message ?? 'Move the map so the pin is where you wait.',
                     style: TextStyle(fontSize: 14, color: _message == null ? colors.muted : GB.danger),
