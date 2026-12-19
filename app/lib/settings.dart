@@ -68,8 +68,7 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 _Toggle(prefs, 'where', 'Where the bus is now', '“at Kasr El Aini”'),
                 _Toggle(prefs, 'stopsLeft', 'Stops on the way', 'A dotted line from the bus to your stop'),
-                _Toggle(prefs, 'updated', 'Last updated', '“Live, 3 s”'),
-                _Toggle(prefs, 'speed', 'Speed', '“31 km/h”'),
+                _Toggle(prefs, 'updated', 'Live dot', 'A green dot while the position is live'),
                 _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow', last: true),
               ],
             ),
@@ -342,7 +341,7 @@ class LockCard extends StatelessWidget {
     final fg = dark ? Colors.white : GB.ink;
     final muted = dark ? GB.mutedOnInk : GB.muted;
     final where = items['where'] == true;
-    final speed = items['speed'] == true;
+    final live = items['updated'] == true;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       decoration: BoxDecoration(color: dark ? GB.ink.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(9)),
@@ -369,7 +368,8 @@ class LockCard extends StatelessWidget {
               ),
               if (alertChip != null) ...[
                 const SizedBox(width: 6),
-                Flexible(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
                   child: Container(
                     height: 20,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -392,43 +392,49 @@ class LockCard extends StatelessWidget {
                   ),
                 ),
               ],
-              const Spacer(),
-              if (items['updated'] == true) ...[
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (live) ...[
+                      Semantics(
+                        label: 'Live',
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(color: dark ? GB.accent : GB.greenText, shape: BoxShape.circle),
+                        ),
+                      ),
+                      if (where) const SizedBox(width: 5),
+                    ],
+                    if (where)
+                      Flexible(
+                        child: Text(
+                          'at Kasr El Aini',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 5),
-                Text('Live', style: TextStyle(fontSize: 12, color: muted)),
-              ],
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              ApproxText('≈4 min', style: num(34, color: fg, height: 1)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (where || speed)
-                      Text(
-                        [if (where) 'at Kasr El Aini', if (speed) '31 km/h'].join(' · '),
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: num(13, weight: FontWeight.w400, color: muted),
-                      ),
-                    ApproxText(
-                      '$stop ≈7:56',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: num(13, weight: FontWeight.w600, color: fg),
-                    ),
-                  ],
+              ApproxText('≈4 min', style: num(32, color: fg, height: 1)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: ApproxText(
+                  '$stop ≈7:56',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: num(18, weight: FontWeight.w600, color: fg),
                 ),
               ),
             ],

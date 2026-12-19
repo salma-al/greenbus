@@ -175,10 +175,10 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Bus progress towards your stop'), findsOneWidget);
     expect(find.textContaining('STOPS LEFT'), findsNothing);
     expect(find.text('at Kasr El Aini'), findsOneWidget);
-    await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Speed'));
-    await tester.pump();
-    expect(find.text('at Kasr El Aini · 31 km/h'), findsOneWidget); // a dot between the two
-    expect(approx('Your stop ≈7:56'), findsOneWidget); // under it, not by the timeline (no stop set here)
+    expect(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Speed'), findsNothing); // no speed anywhere
+    expect(find.textContaining('km/h'), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Live dot'), findsOneWidget);
+    expect(approx('Your stop ≈7:56'), findsOneWidget); // next to ≈4 min (no stop set here)
     await tester.tap(find.byWidgetPredicate((w) => w is GbToggle && w.label == 'Stops on the way'));
     await tester.pump();
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Bus progress towards your stop'), findsNothing);

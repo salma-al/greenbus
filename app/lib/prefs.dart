@@ -106,7 +106,7 @@ class Prefs extends ChangeNotifier {
   String eveningDir = 'back'; // G1: to October
   DateTime? arrivedAt; // today's arrival at work, if set
   String lockStyle = 'match'; // match | light | dark
-  Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'speed': false, 'autoStart': true};
+  Map<String, bool> lockItems = {'where': true, 'stopsLeft': true, 'updated': true, 'autoStart': true};
   List<SavedAlert> alerts = [];
   int droppedAlerts = 0; // old Minutes before alerts removed when the app updated
   bool seenPickupGuide = false;
@@ -129,7 +129,7 @@ class Prefs extends ChangeNotifier {
     arrivedAt = arrived == null ? null : DateTime.tryParse(arrived);
     lockStyle = _sp.getString('lockStyle') ?? 'match';
     final items = _sp.getString('lockItems');
-    if (items != null) lockItems = {...lockItems, ...(jsonDecode(items) as Map).cast<String, bool>()};
+    if (items != null) lockItems = {...lockItems, ...(jsonDecode(items) as Map).cast<String, bool>()}..remove('speed'); // speed was removed 19 Dec
     final saved = _list('alerts').map(SavedAlert.fromJson).toList();
     // Alert types changed (19 Dec): the old Minutes before alerts had no fixed bus time, so they
     // are dropped; Near stop alerts lose their hours and watch all day on their days.
