@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
@@ -10,6 +11,8 @@ const _deployedApiBase = 'https://greenbus.salma-al.workers.dev';
 
 String get apiBase {
   if (_apiBaseOverride.isNotEmpty) return _apiBaseOverride;
+  // On the web the app is served by the Worker itself, so call the address it was opened from.
+  if (kIsWeb && Uri.base.scheme.startsWith('http')) return Uri.base.origin;
   return _deployedApiBase;
 }
 

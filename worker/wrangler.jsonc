@@ -14,6 +14,7 @@
   },
 
   // The app's own address (salma-dev.com's DNS is on Cloudflare). The workers.dev address keeps working too.
+  "workers_dev": true,
   "routes": [{ "pattern": "greenbus.salma-dev.com", "custom_domain": true }],
 
   // Log bus positions once a minute (the code skips runs outside service hours).
