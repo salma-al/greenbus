@@ -586,13 +586,14 @@ void main() {
     expect(find.text('Continue as a guest'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Continue with Facebook'), findsOneWidget);
-    expect(find.text('Continue with email'), findsOneWidget);
+    expect(find.text('Email me a sign-in link'), findsOneWidget);
+    expect(find.text('Your bus,\nlive.'), findsOneWidget);
     expect(find.textContaining('Apple'), findsNothing); // Apple sign-in needs a paid account
     await tester.tap(find.text('Continue as a guest'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(prefs.signedInWith, 'guest');
-    expect(find.text('What should we call you?'), findsOneWidget);
+    expect(find.text('What should\nwe call you?'), findsOneWidget);
     await tester.tap(find.text('Skip, use no name'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -606,5 +607,28 @@ void main() {
     final prefs = await Prefs.open();
     expect(prefs.welcomed, isTrue);
     expect(prefs.signedInWith, 'guest');
+  });
+  testWidgets('My trips > Change on map opens the Live map with a hint; Signed in with opens the options', (tester) async {
+    tester.view.physicalSize = const Size(800, 5000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final prefs = await prefsWith();
+    await pumpApp(tester, prefs, []);
+    await tester.tap(find.bySemanticsLabel('Settings').last);
+    await tester.pump();
+    expect(find.text('Start when an alert fires', skipOffstage: false), findsNothing); // the same switch as Lock Screen countdown
+    await tester.tap(find.text('Signed in with'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Stay as a guest'), findsOneWidget);
+    await tester.tap(find.text('Stay as a guest'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Stops'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+    await tester.tap(find.text('Change on map').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('then choose Home or Work'), findsOneWidget);
   });
 }

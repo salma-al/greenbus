@@ -81,14 +81,14 @@ class MyTripsScreen extends StatelessWidget {
               _PickupRow(
                 small: 'Home stop',
                 title: prefs.homeStop == null ? 'Not set' : _capital(prefs.homeStop!.label),
-                onChange: onOpenMap,
+                onChange: prefs.openMapToSetStop,
                 onDelete: prefs.homeStop == null ? null : () => prefs.setHomeStop(null),
               ),
               const SizedBox(height: 8),
               _PickupRow(
                 small: 'Work stop',
                 title: prefs.workStop == null ? 'Not set' : _capital(prefs.workStop!.label),
-                onChange: onOpenMap,
+                onChange: prefs.openMapToSetStop,
                 onDelete: prefs.workStop == null ? null : () => prefs.setWorkStop(null),
               ),
               Padding(

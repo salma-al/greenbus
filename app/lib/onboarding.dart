@@ -337,7 +337,10 @@ class _TimeWheelState extends State<_TimeWheel> {
 /// First launch: how to start. Everything is optional; a guest gets the whole app and keeps data on the phone.
 /// Google, Facebook and email sign-in switch on once the account service is set up (no Apple sign-in: it needs a paid account).
 class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key});
+  const WelcomeScreen({super.key, this.firstLaunch = true});
+
+  /// First launch asks for a name next; opened from Settings it is just the sign-in options.
+  final bool firstLaunch;
 
   /// The whole first-launch flow: welcome, then "What should we call you?".
   static Future<void> open(BuildContext context) async {
@@ -347,13 +350,18 @@ class WelcomeScreen extends StatelessWidget {
     if (prefs.welcomed) await nav.push(MaterialPageRoute<void>(builder: (_) => const NameScreen()));
   }
 
+  /// Settings > Account > Signed in with: the same options, without the name step.
+  static Future<void> options(BuildContext context) =>
+      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const WelcomeScreen(firstLaunch: false)));
+
   @override
   Widget build(BuildContext context) {
     final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final prefs = AppScope.of(context).prefs;
 
     void asGuest() {
-      prefs.setWelcomed('guest');
+      if (firstLaunch) prefs.setWelcomed('guest');
       Navigator.of(context).pop();
     }
 
@@ -361,18 +369,31 @@ class WelcomeScreen extends StatelessWidget {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$what sign-in isn\'t switched on yet. Continue as a guest for now; you won\'t lose anything.')));
 
-    Widget option(IconData icon, String label, VoidCallback onTap) => Padding(
+    Widget option({required Widget mark, required String label, required VoidCallback onTap, bool inverted = false}) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SizedBox(
-        height: 56,
-        child: OutlinedButton.icon(
+        height: 54,
+        child: FilledButton(
           onPressed: onTap,
-          icon: Icon(icon, size: 22),
-          label: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: c.text,
-            side: BorderSide(color: c.muted.withValues(alpha: 0.4)),
+          style: FilledButton.styleFrom(
+            backgroundColor: inverted ? (dark ? Colors.white : GB.ink) : c.fill,
+            foregroundColor: inverted ? (dark ? GB.ink : Colors.white) : c.text,
             shape: const StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(width: 22, height: 22, child: Center(child: mark)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -381,34 +402,70 @@ class WelcomeScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
+          padding: const EdgeInsets.fromLTRB(22, 46, 22, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: const Text('Your bus, live', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, letterSpacing: -1.6, height: 1.0)),
-              ),
-              const SizedBox(height: 10),
-              Text('See where your Green Bus is and get told before it reaches you.', style: TextStyle(fontSize: 17, height: 1.35, color: c.muted)),
-              const Spacer(),
-              option(Symbols.account_circle, 'Continue with Google', () => notYet('Google')),
-              option(Symbols.thumb_up, 'Continue with Facebook', () => notYet('Facebook')),
-              option(Symbols.mail, 'Continue with email', () => notYet('Email')),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 58,
-                child: FilledButton(
-                  onPressed: asGuest,
-                  style: FilledButton.styleFrom(backgroundColor: GB.accent, foregroundColor: GB.ink, shape: const StadiumBorder()),
-                  child: const Text('Continue as a guest', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(color: dark ? GB.inkInner : GB.ink, borderRadius: BorderRadius.circular(20)),
+                  child: const Icon(Symbols.directions_bus, size: 32, color: GB.accent),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 22),
+              Semantics(
+                header: true,
+                child: const Text('Your bus,\nlive.', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w400, letterSpacing: -1.4, height: 1.02)),
+              ),
+              const SizedBox(height: 14),
               Text(
-                'As a guest you get the whole app. Your settings stay on this phone.',
+                firstLaunch
+                    ? 'Sign in to keep your alerts and trips if you change phone. You can also skip it.'
+                    : 'Sign in to keep your alerts and trips if you change phone.',
+                style: TextStyle(fontSize: 15, height: 1.35, color: c.muted),
+              ),
+              const Spacer(),
+              option(
+                mark: const Text(
+                  'G',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF4285F4)),
+                ),
+                label: 'Continue with Google',
+                onTap: () => notYet('Google'),
+              ),
+              option(
+                mark: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: Color(0xFF1877F2), shape: BoxShape.circle),
+                  child: const Text(
+                    'f',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, height: 1.1),
+                  ),
+                ),
+                label: 'Continue with Facebook',
+                onTap: () => notYet('Facebook'),
+              ),
+              option(mark: const Icon(Symbols.mail, size: 20), label: 'Email me a sign-in link', onTap: () => notYet('Email'), inverted: true),
+              SizedBox(
+                height: 48,
+                child: TextButton(
+                  onPressed: asGuest,
+                  style: TextButton.styleFrom(foregroundColor: c.text),
+                  child: Text(
+                    firstLaunch ? 'Continue as a guest' : (prefs.signedInWith == 'guest' ? 'Stay as a guest' : 'Close'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              Text(
+                'Guests keep everything on this phone only.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: c.muted),
+                style: TextStyle(fontSize: 12, color: c.muted),
               ),
             ],
           ),
@@ -438,52 +495,75 @@ class _NameScreenState extends State<NameScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.gb;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final prefs = AppScope.of(context).prefs;
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
+          padding: const EdgeInsets.fromLTRB(22, 46, 22, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
                 header: true,
-                child: const Text('What should we call you?', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w500, letterSpacing: -1.2, height: 1.05)),
+                child: const Text('What should\nwe call you?', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w400, letterSpacing: -1.1, height: 1.05)),
               ),
-              const SizedBox(height: 8),
-              Text('Used in your greeting on Home. You can change it any time in Settings.', style: TextStyle(fontSize: 15, color: c.muted)),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
+              Text('Shown in the greeting on Home. You can change it later in Settings.', style: TextStyle(fontSize: 15, color: c.muted)),
+              const SizedBox(height: 14),
               TextField(
                 controller: _controller,
                 textCapitalization: TextCapitalization.words,
                 autofocus: true,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
                 decoration: InputDecoration(
-                  labelText: 'Your name',
+                  hintText: 'Your name',
                   filled: true,
                   fillColor: c.fill,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(GB.radius), borderSide: BorderSide.none),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: const BorderSide(color: GB.accent, width: 2),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: const BorderSide(color: GB.accent, width: 2),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: const BorderSide(color: GB.accent, width: 2),
+                  ),
                 ),
               ),
+              const SizedBox(height: 14),
+              Text('Filled in from Google or Facebook when you use them.', style: TextStyle(fontSize: 13, color: c.muted)),
               const Spacer(),
               SizedBox(
-                height: 58,
+                height: 50,
                 child: FilledButton(
                   onPressed: () {
                     prefs.setName(_controller.text.trim());
                     Navigator.of(context).pop();
                   },
-                  style: FilledButton.styleFrom(backgroundColor: GB.accent, foregroundColor: GB.ink, shape: const StadiumBorder()),
-                  child: const Text('Continue', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: dark ? Colors.white : GB.ink,
+                    foregroundColor: dark ? GB.ink : Colors.white,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text('Continue', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 ),
               ),
-              TextButton(
-                onPressed: () {
-                  prefs.setName('');
-                  Navigator.of(context).pop();
-                },
-                child: Text(
-                  'Skip, use no name',
-                  style: TextStyle(fontSize: 15, color: c.text, fontWeight: FontWeight.w500),
+              SizedBox(
+                height: 44,
+                child: TextButton(
+                  onPressed: () {
+                    prefs.setName('');
+                    Navigator.of(context).pop();
+                  },
+                  child: Text(
+                    'Skip, use no name',
+                    style: TextStyle(fontSize: 15, color: c.muted, fontWeight: FontWeight.w500),
+                  ),
                 ),
               ),
             ],

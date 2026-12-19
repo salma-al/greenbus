@@ -122,6 +122,13 @@ class Prefs extends ChangeNotifier {
   final ValueNotifier<int?> tabRequest = ValueNotifier(null);
   void openSettings() => tabRequest.value = 3;
 
+  /// A one-line instruction the Live map shows once when it is opened to set a stop.
+  final ValueNotifier<String?> mapHint = ValueNotifier(null);
+  void openMapToSetStop() {
+    mapHint.value = 'Press and hold on the route where you wait, then choose Home or Work.';
+    tabRequest.value = 1;
+  }
+
   /// The Lock Screen countdown when an alert fires. Shares its switch with Settings › Lock Screen › Start when an alert fires.
   bool get countdownOn => lockItems['autoStart'] != false;
   void setCountdown(bool v) => setLockItem('autoStart', v);

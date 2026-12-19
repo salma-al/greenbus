@@ -58,23 +58,28 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 8),
             _ToggleCard(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Signed in with',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.text),
+                InkWell(
+                  onTap: () => WelcomeScreen.options(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Signed in with',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.text),
+                          ),
                         ),
-                      ),
-                      Text(switch (prefs.signedInWith) {
-                        'google' => 'Google',
-                        'facebook' => 'Facebook',
-                        'email' => 'Email',
-                        _ => 'Guest',
-                      }, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.text)),
-                    ],
+                        Text(switch (prefs.signedInWith) {
+                          'google' => 'Google',
+                          'facebook' => 'Facebook',
+                          'email' => 'Email',
+                          _ => 'Guest',
+                        }, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.text)),
+                        const SizedBox(width: 4),
+                        Icon(Symbols.chevron_right, size: 18, color: c.muted),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -93,8 +98,7 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 _Toggle(prefs, 'where', 'Where the bus is now', '“at Kasr El Aini”'),
                 _Toggle(prefs, 'stopsLeft', 'Stops on the way', 'A dotted line from the bus to your stop'),
-                _Toggle(prefs, 'updated', 'Live dot', 'A green dot while the position is live'),
-                _Toggle(prefs, 'autoStart', 'Start when an alert fires', 'Or only when you tap Follow', last: true),
+                _Toggle(prefs, 'updated', 'Live dot', 'A green dot while the position is live', last: true),
               ],
             ),
             const SizedBox(height: 8),

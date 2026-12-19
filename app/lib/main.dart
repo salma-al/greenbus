@@ -40,6 +40,18 @@ class GreenBusApp extends StatelessWidget {
           themeMode: prefs.themeMode,
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
+          builder: (context, child) {
+            // Browsers report no status-bar inset, which pushed titles to the top edge. Phones keep their own.
+            final mq = MediaQuery.of(context);
+            final top = mq.padding.top < 54 ? 54.0 : mq.padding.top;
+            return MediaQuery(
+              data: mq.copyWith(
+                padding: mq.padding.copyWith(top: top),
+                viewPadding: mq.viewPadding.copyWith(top: top < mq.viewPadding.top ? mq.viewPadding.top : top),
+              ),
+              child: child!,
+            );
+          },
           home: Shell(showTiles: showTiles),
         ),
       ),

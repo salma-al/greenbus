@@ -176,6 +176,29 @@ class LiveMapScreen extends StatefulWidget {
 class _LiveMapScreenState extends State<LiveMapScreen> {
   final _map = MapController();
   Direction? _direction;
+  Prefs? _prefs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final prefs = AppScope.of(context).prefs;
+    if (_prefs == prefs) return;
+    _prefs?.mapHint.removeListener(_showHint);
+    _prefs = prefs..mapHint.addListener(_showHint);
+  }
+
+  void _showHint() {
+    final text = _prefs?.mapHint.value;
+    if (text == null || !mounted) return;
+    _prefs!.mapHint.value = null;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 7)));
+  }
+
+  @override
+  void dispose() {
+    _prefs?.mapHint.removeListener(_showHint);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -277,8 +300,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   Future<void> _confirmPickup(BuildContext context, Prefs prefs, RouteModel model, LatLng point, Direction direction) async {
     final p = model.line(direction).project(point);
     if (p == null) return;
-    if (p.offset > 600) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That spot is too far from the bus line. Press and hold on the route.')));
+    if (p.offset > 1200) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('That spot is too far from the bus line. Press and hold closer to the green route line.')));
       return;
     }
     final near = model.nearestStation(p.point);
