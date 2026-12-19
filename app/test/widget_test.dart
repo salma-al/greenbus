@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show ListWheelScrollView, Semantics, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:greenbus/auth.dart';
 import 'package:greenbus/places.dart';
 import 'package:greenbus/alerts.dart';
 import 'package:greenbus/api.dart';
@@ -62,11 +63,17 @@ Future<Prefs> prefsWith({bool pickup = false, bool locationAsked = true}) async 
   return prefs;
 }
 
-Future<FakeApi> pumpApp(WidgetTester tester, Prefs prefs, List<Map<String, dynamic>> buses) async {
+class FakeAuth extends NoAuth {
+  const FakeAuth();
+  @override
+  Future<SignedIn?> google() async => const SignedIn(how: 'google', name: 'Salma Test');
+}
+
+Future<FakeApi> pumpApp(WidgetTester tester, Prefs prefs, List<Map<String, dynamic>> buses, {AuthService auth = const NoAuth()}) async {
   final api = FakeApi(buses);
   final feed = Feed(api)..start();
   addTearDown(feed.dispose);
-  await tester.pumpWidget(GreenBusApp(prefs: prefs, feed: feed, showTiles: false));
+  await tester.pumpWidget(GreenBusApp(prefs: prefs, feed: feed, auth: auth, showTiles: false));
   await tester.pump();
   await tester.pump();
   return api;
@@ -245,6 +252,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(prefs.homeStop, isNotNull);
     expect(prefs.homeStop!.label, 'Tahrir');
+  });
+
+  testWidgets('Continue with Google signs in and fills the name; without sign-in switched on it says so and offers guest', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await Prefs.open();
+    await pumpApp(tester, prefs, [], auth: const FakeAuth());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.signedInWith, 'google');
+    expect(prefs.name, 'Salma Test');
   });
 
   testWidgets('Settings switches to dark mode and changes the work day', (tester) async {

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'auth.dart';
 import 'logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -366,6 +367,24 @@ class WelcomeScreen extends StatelessWidget {
       Navigator.of(context).pop();
     }
 
+    final auth = AppScope.of(context).auth;
+    void finish(SignedIn r) {
+      prefs.setWelcomed(r.how);
+      if ((r.name ?? '').isNotEmpty && prefs.name.isEmpty) prefs.setName(r.name!);
+      if (context.mounted) Navigator.of(context).pop();
+    }
+
+    void say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+    Future<void> viaGoogle() async {
+      try {
+        final r = await auth.google();
+        if (r != null) finish(r);
+      } on AuthProblem catch (e) {
+        if (context.mounted) say('${e.message} You can continue as a guest.');
+      }
+    }
+
     void notYet(String what) =>
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$what sign-in isn\'t switched on yet. Continue as a guest for now; you won\'t lose anything.')));
@@ -427,7 +446,7 @@ class WelcomeScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF4285F4)),
                 ),
                 label: 'Continue with Google',
-                onTap: () => notYet('Google'),
+                onTap: viaGoogle,
               ),
               option(
                 mark: Container(
@@ -443,7 +462,16 @@ class WelcomeScreen extends StatelessWidget {
                 label: 'Continue with Facebook',
                 onTap: () => notYet('Facebook'),
               ),
-              option(mark: const Icon(Symbols.mail, size: 20), label: 'Email me a sign-in link', onTap: () => notYet('Email'), inverted: true),
+              option(
+                mark: const Icon(Symbols.mail, size: 20),
+                label: 'Email me a sign-in link',
+                onTap: () => showGbSheet(
+                  context,
+                  title: 'Sign in by email',
+                  builder: (_) => _EmailLinkSheet(auth: auth),
+                ),
+                inverted: true,
+              ),
               SizedBox(
                 height: 48,
                 child: TextButton(
@@ -563,6 +591,95 @@ class _NameScreenState extends State<NameScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Asks for an email address and sends the sign-in link. The rider finishes by opening the link in this browser.
+class _EmailLinkSheet extends StatefulWidget {
+  const _EmailLinkSheet({required this.auth});
+  final AuthService auth;
+
+  @override
+  State<_EmailLinkSheet> createState() => _EmailLinkSheetState();
+}
+
+class _EmailLinkSheetState extends State<_EmailLinkSheet> {
+  final _field = TextEditingController();
+  bool _busy = false;
+  bool _sent = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final email = _field.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'Enter your email address.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.auth.sendEmailLink(email);
+      if (mounted) setState(() => _sent = true);
+    } on AuthProblem catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.gb;
+    if (_sent) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Check your email', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            'We sent a sign-in link to ${_field.text.trim()}. Open it in this same browser to finish. Look in spam if it doesn\'t arrive.',
+            style: TextStyle(fontSize: 15, color: c.muted),
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton(label: 'Done', onTap: () => Navigator.of(context).pop()),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('We\'ll email you a link. No password needed.', style: TextStyle(fontSize: 15, color: c.muted)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _field,
+          autofocus: true,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          onSubmitted: (_) => _send(),
+          decoration: InputDecoration(
+            hintText: 'you@example.com',
+            filled: true,
+            fillColor: c.fill,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(GB.radius), borderSide: BorderSide.none),
+          ),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!, style: const TextStyle(fontSize: 14, color: GB.danger)),
+          ),
+        const SizedBox(height: 14),
+        PrimaryButton(label: _busy ? 'Sending…' : 'Send link', onTap: _busy ? null : _send),
+      ],
     );
   }
 }

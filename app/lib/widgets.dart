@@ -1,16 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'auth.dart';
 import 'feed.dart';
 import 'prefs.dart';
 import 'theme.dart';
 
 /// Gives every screen the rider's settings and the live feed.
 class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.prefs, required this.feed, required super.child});
+  const AppScope({super.key, required this.prefs, required this.feed, this.auth = const NoAuth(), required super.child});
 
   final Prefs prefs;
   final Feed feed;
+  final AuthService auth;
 
   static AppScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 

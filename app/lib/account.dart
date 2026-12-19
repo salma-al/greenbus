@@ -86,7 +86,12 @@ class AccountScreen extends StatelessWidget {
                 SizedBox(
                   height: 50,
                   child: FilledButton(
-                    onPressed: guest ? () => WelcomeScreen.options(context) : prefs.signOut,
+                    onPressed: guest
+                        ? () => WelcomeScreen.options(context)
+                        : () {
+                            AppScope.of(context).auth.signOut();
+                            prefs.signOut();
+                          },
                     style: FilledButton.styleFrom(
                       backgroundColor: guest ? GB.ink : c.fill,
                       foregroundColor: guest ? Colors.white : c.text,
@@ -166,6 +171,7 @@ class AccountScreen extends StatelessWidget {
             label: 'Delete everything',
             onTap: () async {
               Navigator.of(sheet).pop();
+              await AppScope.of(context).auth.signOut();
               await prefs.deleteAllData();
               if (context.mounted) Navigator.of(context).pop();
             },

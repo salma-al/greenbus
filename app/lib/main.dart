@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'alerts.dart';
 import 'api.dart';
+import 'auth.dart';
 import 'feed.dart';
 import 'home.dart';
 import 'live_map.dart';
@@ -15,14 +16,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await Prefs.open();
   final feed = Feed(HttpGreenBusApi())..start();
-  runApp(GreenBusApp(prefs: prefs, feed: feed));
+  final auth = await FirebaseAuthService.create();
+  runApp(GreenBusApp(prefs: prefs, feed: feed, auth: auth));
 }
 
 class GreenBusApp extends StatelessWidget {
-  const GreenBusApp({super.key, required this.prefs, required this.feed, this.showTiles = true});
+  const GreenBusApp({super.key, required this.prefs, required this.feed, this.auth = const NoAuth(), this.showTiles = true});
 
   final Prefs prefs;
   final Feed feed;
+  final AuthService auth;
 
   /// Off in tests, which have no network for map tiles.
   final bool showTiles;
@@ -32,6 +35,7 @@ class GreenBusApp extends StatelessWidget {
     return AppScope(
       prefs: prefs,
       feed: feed,
+      auth: auth,
       child: ListenableBuilder(
         listenable: prefs,
         builder: (context, _) => MaterialApp(
@@ -78,6 +82,7 @@ class _ShellState extends State<Shell> {
     if (_prefs == prefs) return;
     _prefs?.tabRequest.removeListener(_onTabRequest);
     _prefs = prefs..tabRequest.addListener(_onTabRequest);
+    _finishEmailLink();
     // First launch: welcome (guest by default), then the name, then why we want the phone's location.
     if (!prefs.welcomed || !prefs.locationAsked) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -85,6 +90,24 @@ class _ShellState extends State<Shell> {
         if (!prefs.welcomed) await WelcomeScreen.open(context);
         if (mounted && !prefs.locationAsked) await LocationScreen.open(context);
       });
+    }
+  }
+
+  bool _linkChecked = false;
+
+  /// If the page was opened from an emailed sign-in link, finish signing in.
+  Future<void> _finishEmailLink() async {
+    if (_linkChecked) return;
+    _linkChecked = true;
+    try {
+      final r = await AppScope.of(context).auth.completeEmailLink();
+      if (r == null || !mounted) return;
+      _prefs!.setWelcomed(r.how);
+      if ((r.name ?? '').isNotEmpty && _prefs!.name.isEmpty) _prefs!.setName(r.name!);
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You\'re signed in.')));
+    } on AuthProblem catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
