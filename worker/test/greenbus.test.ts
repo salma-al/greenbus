@@ -53,8 +53,15 @@ describe("extractBus", () => {
       heading: 270,
       speedKmh: 31,
       reportedAt: "2026-12-20 07:10:00",
+      busNum: null,
+      go: null,
       raw: expect.any(Object),
     });
+  });
+
+  it("reads a real bus record: its time and distance are ETAs to the query point, not a report time", () => {
+    const bus = extractBus({ id: "15", bus_num: "62", go: "1", lat: "30.049206", lng: "31.2346568333", time: 134.2, distance: 1305, nextStationId: "12" }, g1, 0);
+    expect(bus).toMatchObject({ key: "15", busNum: "62", go: 1, heading: null, speedKmh: null, reportedAt: null });
   });
 
   it("skips entries without a position", () => {

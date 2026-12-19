@@ -73,6 +73,10 @@ export interface Bus {
   heading: number | null;
   speedKmh: number | null;
   reportedAt: string | null;
+  /** The bus's number on the line, e.g. "62" (from the capture of 19 Dec). */
+  busNum: string | null;
+  /** The feed's own direction flag, 1 or 0 (seen in the 19 Dec capture; which is which is not confirmed). */
+  go: number | null;
   raw: Record<string, unknown>;
 }
 
@@ -143,7 +147,8 @@ export function extractBus(raw: unknown, trip: RawTrip, index: number): Bus | nu
   if (lat === null || lng === null) return null;
 
   const id = pick(obj, ["bus_id", "id", "imei", "device_id", "bus_no", "bus_number", "plate", "plate_number", "name"]);
-  const time = pick(obj, ["timestamp", "time", "updated_at", "last_update", "date", "datetime", "gps_time"]);
+  // Confirmed 19 Dec: the bus's own "time" and "distance" are the ETA to the caller's query point (seconds, metres), NOT a report time.
+  const time = pick(obj, ["timestamp", "updated_at", "last_update", "gps_time"]);
   return {
     key: id !== undefined ? String(id) : `${trip.id}#${index}`,
     routeId: trip.id,
@@ -153,6 +158,8 @@ export function extractBus(raw: unknown, trip: RawTrip, index: number): Bus | nu
     heading: num(pick(obj, ["heading", "bearing", "course", "angle", "direction", "rotation"])),
     speedKmh: num(pick(obj, ["speed", "speed_kmh", "velocity"])),
     reportedAt: time !== undefined ? String(time) : null,
+    busNum: pick(obj, ["bus_num"]) !== undefined ? String(pick(obj, ["bus_num"])) : null,
+    go: num(pick(obj, ["go"])),
     raw: obj,
   };
 }
