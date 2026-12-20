@@ -587,8 +587,11 @@ class _DirectionSheet extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Next at your stop', style: muted),
-                ApproxText('≈${next.minutes} min', style: num(40, color: _SheetPalette.of(context).fg, height: 1)),
+                Text(next.waiting ? 'Bus waiting at the stop' : 'Next at your stop', style: muted),
+                ApproxText(
+                  next.waiting ? 'Not before ≈${next.minutes} min' : '≈${next.minutes} min',
+                  style: num(next.waiting ? 28 : 40, color: _SheetPalette.of(context).fg, height: 1),
+                ),
               ],
             ),
           ),
@@ -630,7 +633,7 @@ class _DirectionSheet extends StatelessWidget {
               ),
             StopRow(
               name: 'Your stop, ${pickup.label}',
-              trailing: '≈${next.minutes} min',
+              trailing: next.waiting ? 'not before ≈${next.minutes} min' : '≈${next.minutes} min',
               state: StopState.pickup,
               above: TimelineLine.dashed,
               below: TimelineLine.none,

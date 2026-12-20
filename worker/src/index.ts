@@ -3,6 +3,7 @@
 //   GET /v1/routes  route lines and stations (changes rarely, cached 1 h)
 //   GET /v1/live    current buses (fresh at most every 5 s, shared by every phone)
 //   GET /v1/search?q=  place search (OpenStreetMap Nominatim, Egypt only, cached 1 day)
+//   GET /v1/waits   how long buses have been seen waiting (from our own log)
 //   GET /health     upstream status
 //
 // A cron trigger runs once a minute and logs bus positions to D1 during service hours.
@@ -11,6 +12,7 @@ import { busesOf, toRoute, type Bus, type Snapshot } from "./greenbus";
 import { cairoMinutes, inServiceHours } from "./serviceHours";
 import { MIN_INTERVAL_MS } from "./config";
 import { rollupOldestDay } from "./rollup";
+import { busNow, trackBuses } from "./tracking";
 
 export { Upstream } from "./upstream";
 
@@ -76,6 +78,8 @@ export async function logPositions(db: D1Database, snap: Snapshot | null, error:
       .bind(now, snap ? 1 : 0, snap?.stale ? 1 : 0, buses.length, error),
   );
   await db.batch(statements);
+  // Waits and gaps are best-effort: never let them stop the position log.
+  if (!error) await trackBuses(db, buses.map((b) => busNow(b, nextStationId(b.raw))), now).catch(() => undefined);
   return buses.length;
 }
 
@@ -115,6 +119,21 @@ export default {
             return json({ places }, 86400);
           });
         }
+        case "/v1/waits":
+          // What the log has learned so far: how long buses wait, by line, direction, weekday and Cairo hour.
+          return await cached(request, ctx, async () => {
+            const since = Date.now() - 60 * 86_400_000;
+            const rows = await env.DB.prepare(
+              `SELECT route_id AS routeId, go, next_station_id AS nextStationId, weekday, hour,
+                      COUNT(*) AS n, ROUND(AVG((end_at - start_at) / 60000.0), 1) AS avgMin,
+                      ROUND(MIN((end_at - start_at) / 60000.0), 1) AS minMin, ROUND(MAX((end_at - start_at) / 60000.0), 1) AS maxMin
+               FROM dwells WHERE end_at IS NOT NULL AND ended_by = 'moved' AND start_at >= ?
+               GROUP BY route_id, go, next_station_id, weekday, hour`,
+            )
+              .bind(since)
+              .all();
+            return json({ waits: rows.results }, 600);
+          });
         case "/health": {
           const snap = await snapshot(env, 60_000);
           return json({ ok: !snap.stale, fetchedAt: new Date(snap.fetchedAt).toISOString() }, 0);

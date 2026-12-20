@@ -436,6 +436,13 @@ void main() {
     expect(prefs.alerts, isEmpty);
   });
 
+  test('A resting bus is marked waiting, so Home never promises its drive time', () {
+    final b = Bus.fromJson(busBeforeTahrir(2000, speed: 30)).copyWith(speedKmh: null, resting: true);
+    final etas = model.etasTo(tahrir.point, Direction.go, [b]);
+    expect(etas.single.waiting, isTrue);
+    expect(model.etasTo(tahrir.point, Direction.go, [Bus.fromJson(busBeforeTahrir(2000))]).single.waiting, isFalse);
+  });
+
   test('Bus time picks the bus nearest the target', () async {
     final now = DateTime(2026, 12, 20, 6, 40);
     final etas = model.etasTo(tahrir.point, Direction.go, [

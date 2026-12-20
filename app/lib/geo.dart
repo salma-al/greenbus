@@ -113,11 +113,14 @@ class PlacedBus {
 
 /// An estimate of when a bus reaches a point, in minutes.
 class Eta {
-  const Eta(this.bus, this.minutes, this.spread, this.metres);
+  const Eta(this.bus, this.minutes, this.spread, this.metres, {this.waiting = false});
   final PlacedBus bus;
   final int minutes;
   final int spread; // ± minutes
   final double metres;
+
+  /// The bus is resting (usually at the end of the line). Buses wait 15-30 min there, so the time is a best case, never a promise.
+  final bool waiting;
 }
 
 /// Average bus speed used when the bus doesn't report one, or is stopped (Cairo traffic).
@@ -166,7 +169,7 @@ class RouteModel {
       if (metres < -30) continue; // already passed
       final speed = (b.speedKmh != null && b.speedKmh! >= 8) ? b.speedKmh! : fallbackSpeedKmh;
       final minutes = (math.max(0, metres) / (speed * 1000 / 60)).round();
-      out.add(Eta(placed, minutes, math.max(1, (minutes * 0.25).round()), metres));
+      out.add(Eta(placed, minutes, math.max(1, (minutes * 0.25).round()), metres, waiting: b.resting));
     }
     out.sort((a, b) => a.metres.compareTo(b.metres));
     return out;

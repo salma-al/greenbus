@@ -333,9 +333,16 @@ class _NextBusCard extends StatelessWidget {
       sub = 'Pick the place on the map where you wait';
     } else if (etas.isNotEmpty) {
       final eta = etas.first;
-      title = 'Next bus in ≈${eta.minutes} min';
       // The bus time at the stop. No walk time anywhere (Salma, 19 Dec).
-      sub = 'At ${stopLabel ?? 'your stop'}, ≈${clock(now.add(Duration(minutes: eta.minutes)))}';
+      final at = clock(now.add(Duration(minutes: eta.minutes)));
+      if (eta.waiting) {
+        // A resting bus can sit 15-30 min before leaving, so never promise the drive time.
+        title = 'Bus waiting at the stop';
+        sub = 'At ${stopLabel ?? 'your stop'}, not before ≈$at';
+      } else {
+        title = 'Next bus in ≈${eta.minutes} min';
+        sub = 'At ${stopLabel ?? 'your stop'}, ≈$at';
+      }
     } else if (freshness == Freshness.offHours) {
       title = 'No buses right now';
       sub = 'Buses start running ≈5:00';

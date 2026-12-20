@@ -10,5 +10,5 @@
     "skipLibCheck": true
   },
   "include": ["src", "test"],
-  "exclude": ["test/rollup.test.ts"]
+  "exclude": ["test/rollup.test.ts", "test/tracking.test.ts"]
 }
