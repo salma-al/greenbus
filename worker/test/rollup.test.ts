@@ -8,6 +8,7 @@ function setup() {
   db.exec(readFileSync("migrations/0001_positions.sql", "utf8"));
   db.exec(readFileSync("migrations/0002_slim_positions.sql", "utf8"));
   db.exec(readFileSync("migrations/0003_station_hops.sql", "utf8"));
+  db.exec(readFileSync("migrations/0005_positions_time_index.sql", "utf8"));
   return db;
 }
 const MIN = 60_000;

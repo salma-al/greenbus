@@ -69,7 +69,9 @@ ON CONFLICT (route_id, go, from_station, to_station, weekday, hour) DO UPDATE SE
  */
 export async function rollupOldestDay(db: D1Database, now: number): Promise<number> {
   const cutoff = now - KEEP_DAYS * DAY_MS;
-  const oldest = await db.prepare(`SELECT MIN(observed_at) AS t FROM positions`).first<{ t: number | null }>();
+  // Oldest row by id (ids grow with time), which reads ONE row. MIN(observed_at) scanned the whole table
+  // on every run, 60 times a night, and used up D1's free 5 million reads a day.
+  const oldest = await db.prepare(`SELECT observed_at AS t FROM positions ORDER BY id LIMIT 1`).first<{ t: number | null }>();
   if (!oldest?.t || oldest.t >= cutoff) return 0;
   const from = Math.floor(oldest.t / DAY_MS) * DAY_MS;
   const to = Math.min(from + DAY_MS, cutoff);
